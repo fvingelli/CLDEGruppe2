@@ -33,6 +33,7 @@
 @import "./components/auth.css";
 @import "./components/demo.css";
 @import "./components/cols.css";
+@import "./components/feedfilter.css";
 
 /* Effects (Sky, Celestial, Clouds) */
 @import "./effects/sky.css";

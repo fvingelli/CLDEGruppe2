@@ -19,11 +19,13 @@ function filterFeed(list){
 async function renderFeed(){
   busy(); try{
     try{ syncEquip(await api.list()); }catch{}   // Auswahl vor der Anzeige prüfen
+    ensureEquip();
     const list = await api.feed();
     const present = Object.keys(SPORTS).filter(k => list.some(w => w.sport === k));
     if(feedFilter.sport !== "all" && !present.includes(feedFilter.sport)) feedFilter.sport = "all";
     const chip = (grp, val, label) => `<button type="button" data-${grp}="${esc(val)}" aria-pressed="false">${esc(label)}</button>`;
     app.innerHTML = `<div class="panel"><h2>Community</h2><p class="muted">Öffentlich geteilte Trainings. Private Einträge erscheinen hier nie.</p>
+      <p class="eqstat" data-only="problem" role="status" aria-live="polite"></p>
       ${list.length ? `<div class="feedbar">
         <div class="range" role="group" aria-label="Sportart">${chip("sport","all","Alle Sportarten")}${present.map(k => chip("sport",k,SPORTS[k])).join("")}</div>
         <div class="range" role="group" aria-label="Zeitraum">${FEED_RANGES.map(([v,l]) => chip("range",v,l)).join("")}</div>
@@ -35,6 +37,7 @@ async function renderFeed(){
         <div class="fmeta"><span id="fCount" aria-live="polite"></span><button type="button" class="btn small ghost" id="fReset">Filter zurücksetzen</button></div>
       </div>` : ""}
       <div id="feedList"></div></div>`;
+    paintEqStatus();
     if(!list.length){ $("#feedList").innerHTML = '<p class="empty">Noch hat niemand etwas gepostet.</p>'; return; }
     const draw = () => {
       const f = feedFilter, shown = filterFeed(list);

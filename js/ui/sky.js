@@ -12,9 +12,9 @@ const Sky = (() => {
     [24,"#070d24","#101c44","#1b2d5e",1]
   ].map(k => [k[0],hex(k[1]),hex(k[2]),hex(k[3]),k[4]]); const mix = (a,b,t) => a.map((v,i) => Math.round(v + (b[i]-v)*t)); const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
   const reduce = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : {matches:false}; const preview = parseFloat(new URLSearchParams(location.search).get("stunde"));
-  // Bahn von Sonne und Mond hängt nur an der Uhrzeit. Jeder Tab dreht die Kugel auf eine feste Seite: Tab 1 = Vorderseite, danach je 72° weiter.
-  // Die Drehung hängt nur vom Tab ab, schnelles Wechseln summiert also nichts auf.
-  const ORDER = ["dash","new","mine","feed","import","profile"]; const sky = $("#sky"); let base = 0, rot = 0, rFrom = 0, rTo = 0, t0 = 0, raf = 0; function paint(){
+  // Bahn von Sonne und Mond hängt nur an der Uhrzeit. Jeder Tab dreht die Kugel auf eine feste Seite: Tab 1 = Vorderseite, danach je 360°/Anzahl Tabs weiter.
+  // Die Reihenfolge wird aus der Navigation gelesen und bleibt damit immer gleich, auch wenn ein Tab dazukommt. Die Drehung hängt nur vom Tab ab, schnelles Wechseln summiert also nichts auf.
+  const ORDER = [...document.querySelectorAll("#navDrawer button[data-view]")].map(b => b.dataset.view).concat("profile").filter((v,i,a) => a.indexOf(v) === i); const sky = $("#sky"); let base = 0, rot = 0, rFrom = 0, rTo = 0, t0 = 0, raf = 0; function paint(){
     const d = new Date(); const h = Number.isFinite(preview) ? Math.min(Math.max(preview,0),24) : d.getHours() + d.getMinutes()/60;
     let i = 0; while(i < KEYS.length-2 && h >= KEYS[i+1][0]) i++; const [h0,a0,b0,c0,s0] = KEYS[i], [h1,a1,b1,c1,s1] = KEYS[i+1];
     let t = Math.min(Math.max((h-h0)/(h1-h0),0),1); t = t*t*(3-2*t); const st = document.documentElement.style, top = mix(a0,a1,t);
@@ -38,7 +38,8 @@ const Sky = (() => {
   function spinTo(r){ rot = r; sky.style.setProperty("--rot", r.toFixed(4)); }   // r = Umdrehungen der Oberfläche (0 = Vorderseite)
   function go(view){               // läuft von der aktuellen Drehung aus weiter, auch wenn man mitten in der Bewegung wechselt
     const i = ORDER.indexOf(view); if(i < 0) return; const target = i/ORDER.length; cancelAnimationFrame(raf); if(reduce.matches){ spinTo(target); return; }
-    rFrom = rot; rTo = target; t0 = performance.now(); raf = requestAnimationFrame(tick); }
+    const d = (((target - rot) % 1) + 1.5) % 1 - .5;      // kürzester Weg: nie mehr als eine halbe Umdrehung, Nachbar-Tabs = immer gleich grosser Schritt
+    rFrom = rot; rTo = rot + d; t0 = performance.now(); raf = requestAnimationFrame(tick); }
   addEventListener("resize", place); if(window.ResizeObserver){ const ro = new ResizeObserver(place); ro.observe(head); ro.observe(banner); }
   document.addEventListener("visibilitychange", () => { if(!document.hidden) paint(); }); if(!Number.isFinite(preview)) setInterval(paint, 60000); paint(); return { go, paint, place }; })();
 function setView(v){

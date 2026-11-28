@@ -1,0 +1,8 @@
+# Cloudwalker Backend – Abhängigkeiten für AWS Lambda (python3.12, x86_64)
+# boto3 ist in Lambda schon enthalten und wird nicht mitgepackt.
+# fitparse gibt es nur als Quellpaket (reines Python) und wird deshalb separat installiert (siehe build_package.sh).
+garminconnect>=0.2.8,<0.3.0
+garth>=0.5.17,<0.9.0
+gpxpy>=1.6.0,<2.0.0
+python-tcxparser>=2.3.0,<3.0.0
+python-dateutil>=2.8.0,<3.0.0

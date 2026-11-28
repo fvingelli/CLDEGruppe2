@@ -58,40 +58,13 @@
   flex: 0 0 auto;
 }
 
-/* Desktop: >= 701px - statische Nav */
-@media (min-width: 701px) {
-  .nav-drawer {
-    position: static;
-    transform: none;
-    flex-direction: row;
-    padding: 0;
-    background: none;
-    border: none;
-    box-shadow: none;
-    width: auto;
-    overflow: visible;
-  }
-}
-
-/* Tablet: 700-1100px - nur kurze Labels */
-@media (max-width: 1100px) {
-  .nav-drawer .long {
-    display: none;
-  }
-
-  .nav-drawer .short {
-    display: inline;
-  }
-
-  .nav-drawer button[aria-label] {
-    padding: 6px;
-  }
-
-  .nav-drawer #editProfile {
-    padding: 6px 8px;
-  }
-
-  .nav-drawer #logout {
-    padding: 6px;
-  }
-}
+/* Das Skript (fitNav in js/ui/nav.js) misst, was in die Kopfzeile passt, und setzt html[data-nav]:
+   full   = lange Namen (Standard, auch ohne Skript)
+   short  = kurze Namen, bei Abmelden nur das Symbol
+   drawer = Hamburger-Menü (siehe drawer.css) */
+html[data-nav="short"] .nav-drawer .long { display: none; }
+html[data-nav="short"] .nav-drawer .short { display: inline; }
+html[data-nav="short"] .nav-drawer #editProfile { padding: 6px 8px; }
+html[data-nav="short"] .nav-drawer #logout { padding: 6px; }
+html[data-nav="short"] .nav-drawer #logout .txt { display: none; }
+html[data-nav="short"] .brand span { font-size: 12px; }

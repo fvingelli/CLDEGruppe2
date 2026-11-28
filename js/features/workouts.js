@@ -3,7 +3,7 @@ const metricsHtml = w => `<div class="metrics"><span>${fmtDur(w.durationMin)}</s
 function postHtml(w){                       // Community: links das Profilbild, rechts oben Abzeichen und Name, darunter der Inhalt
   const a = authorOf(w);
   return `<article class="item post">
-    <div class="pav">${avatarHtml(a.avatar,52)}</div>
+    <div class="pav">${avatarHtml(a.avatar,52,w.sport)}</div>
     <div class="pbody">
       <div class="pname">${badgeHtml(a.badge)}<strong>${esc(w.displayName)}</strong></div>
       <div class="top"><strong>${esc(SPORTS[w.sport]||w.sport)}</strong><span class="muted">${esc(fmtDate(w.date))}</span></div>
