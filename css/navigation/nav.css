@@ -2,6 +2,7 @@
    Navigation: Main Nav Container
    ========================================================================== */
 
+/* --- Container: horizontale Button-Leiste in der Kopfzeile --- */
 .nav-drawer {
   display: flex;
   align-items: center;
@@ -9,6 +10,7 @@
   flex-wrap: nowrap;
 }
 
+/* --- Nav-Buttons: Basis-Styling, Transition für Hover/Active --- */
 .nav-drawer button {
   display: inline-flex;
   align-items: center;
@@ -25,16 +27,19 @@
   transition: background .15s, color .15s;
 }
 
+/* --- Hover-Zustand: hellerer Hintergrund, Akzentfarbe --- */
 .nav-drawer button:hover {
   background: var(--sky-soft);
   color: var(--ring-dark);
 }
 
+/* --- Aktive Seite: gesetzt via JS (setView), Ring-Farbe + weiss --- */
 .nav-drawer button[aria-current="page"] {
   background: var(--ring);
   color: #fff;
 }
 
+/* --- Icons: Inline-SVGs via .ico, currentColor für Vererbung --- */
 .nav-drawer .ico {
   width: 18px;
   height: 18px;
@@ -46,10 +51,12 @@
   stroke-linejoin: round;
 }
 
+/* --- Kurz-Labels: standardmässig ausgeblendet, via data-nav="short" eingeblendet --- */
 .nav-drawer .short {
   display: none;
 }
 
+/* --- Divider: vertikale Trennlinie zwischen Nav-Gruppen --- */
 .nav-divider {
   width: 1px;
   height: 22px;
@@ -58,13 +65,21 @@
   flex: 0 0 auto;
 }
 
+/* ============================================================
+   Responsive Varianten: data-nav="short" (engen Viewports)
+   JS (fitNav) setzt html[data-nav] basierend auf verfügbarer Breite
+   ============================================================ */
 /* Das Skript (fitNav in js/ui/nav.js) misst, was in die Kopfzeile passt, und setzt html[data-nav]:
    full   = lange Namen (Standard, auch ohne Skript)
    short  = kurze Namen, bei Abmelden nur das Symbol
    drawer = Hamburger-Menü (siehe drawer.css) */
+/* Lange Labels ausblenden, kurze Labels einblenden */
 html[data-nav="short"] .nav-drawer .long { display: none; }
 html[data-nav="short"] .nav-drawer .short { display: inline; }
+/* Profil/Logout-Buttons kompakter */
 html[data-nav="short"] .nav-drawer #editProfile { padding: 6px 8px; }
 html[data-nav="short"] .nav-drawer #logout { padding: 6px; }
+/* Logout-Text ausblenden (nur Icon) */
 html[data-nav="short"] .nav-drawer #logout .txt { display: none; }
+/* Brand-Text kleiner für schmale Breiten */
 html[data-nav="short"] .brand span { font-size: 12px; }

@@ -2,6 +2,7 @@
    Navigation: Theme Toggle
    ========================================================================== */
 
+/* --- Shared Icon-Styles: Inline-SVGs, currentColor für Vererbung --- */
 .ico {
   width: 20px;
   height: 20px;
@@ -13,6 +14,7 @@
   stroke-linejoin: round;
 }
 
+/* --- Theme-Toggle-Button: kreisförmig, Transition für Hover/State-Wechsel --- */
 /* Dark mode toggle */
 .theme-toggle {
   display: inline-flex;
@@ -29,20 +31,25 @@
   transition: background .15s, border-color .15s;
 }
 
+/* --- Hover: heller Hintergrund, Ring-Farbe als Border --- */
 .theme-toggle:hover {
   background: var(--sky-soft);
   border-color: var(--ring);
 }
 
+/* --- Icon im Toggle: etwas grösser als Standard-.ico --- */
 .theme-toggle .ico {
   width: 22px;
   height: 22px;
 }
 
+/* --- Icon-Switching via aria-pressed (JS toggelt Attribut) --- */
+/* Light-Mode aktiv: Sun-Icon ausblenden */
 .theme-toggle[aria-pressed="true"] .sun-icon {
   display: none;
 }
 
+/* Dark-Mode aktiv: Moon-Icon ausblenden */
 .theme-toggle[aria-pressed="false"] .moon-icon {
   display: none;
 }
