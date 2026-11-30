@@ -2,6 +2,9 @@
    Effects: Celestial Bodies (Sun & Moon)
    ========================================================================== */
 
+/* ==========================================================================
+   Horizont-Container: absoluter Rahmen, Höhe 0, overflow hidden für Clipping
+   ========================================================================== */
 .horizon {
   position: absolute;
   left: 0;
@@ -11,6 +14,9 @@
   overflow: hidden;
 }
 
+/* ==========================================================================
+   Basis-Orb (Sonne & Moon): zentriert via negativer Margin (--od/2), will-change für Animation
+   ========================================================================== */
 .orb {
   position: absolute;
   left: 0;
@@ -23,6 +29,9 @@
   will-change: transform, opacity;
 }
 
+/* ==========================================================================
+   Sonne: radialer Gradient + mehrstufiger Box-Shadow (Glühen)
+   ========================================================================== */
 .sun {
   background: radial-gradient(circle at 40% 38%, #fff3c4 0, #ffc84a 42%, #ffb020 100%);
   box-shadow:
@@ -30,6 +39,9 @@
     0 0 calc(var(--od) * .9) calc(var(--od) * .22) rgba(255, 205, 100, .38);
 }
 
+/* ==========================================================================
+   Mond: radialer Gradient + weicherer Box-Shadow (kühleres Glühen)
+   ========================================================================== */
 .moon {
   background: radial-gradient(circle at 36% 34%, #fdfdff 0, #dde5f5 55%, #b6c1da 100%);
   box-shadow:
@@ -37,10 +49,16 @@
     0 0 calc(var(--od) * .7) calc(var(--od) * .14) rgba(190, 205, 240, .35);
 }
 
+/* ==========================================================================
+   Orb Override: overflow:visible nötig für .face (ragt über Orb hinaus)
+   ========================================================================== */
 .orb {
   overflow: visible;
 }
 
+/* ==========================================================================
+   Face: Oberflächen-Textur, animiert via --rot (CSS-Variable per JS gesetzt)
+   ========================================================================== */
 .face {
   position: absolute;
   inset: 0;
@@ -51,6 +69,9 @@
   /* Oberfläche läuft um die Kugel, --rot = Umdrehungen */
 }
 
+/* ==========================================================================
+   Highlight (::after): 3D-Lichtreflex auf der Kugel, pointer-events:none
+   ========================================================================== */
 .orb::after {
   content: "";
   position: absolute;
@@ -59,14 +80,23 @@
   pointer-events: none;
 }
 
+/* ==========================================================================
+   Sonnen-Highlight (::after): warmes Licht, transparenz nach innen
+   ========================================================================== */
 .sun::after {
   background: radial-gradient(circle at 38% 34%, rgba(255, 255, 255, .22) 0, transparent 40%, rgba(150, 70, 0, .30) 100%);
 }
 
+/* ==========================================================================
+   Mond-Highlight (::after): kühles Licht, transparenz nach innen
+   ========================================================================== */
 .moon::after {
   background: radial-gradient(circle at 38% 34%, rgba(255, 255, 255, .28) 0, transparent 40%, rgba(40, 55, 100, .32) 100%);
 }
 
+/* ==========================================================================
+   Sonnen-Oberfläche: Flecken & Fackeln (radial-gradient Kachel, repeat-x)
+   ========================================================================== */
 /* Sonne: Vorderseite (linke Kachelhälfte) bleibt fast glatt, die Rückseite zeigt Flecken und helle Fackeln */
 .sun .face {
   background-image:
@@ -80,6 +110,9 @@
     radial-gradient(ellipse 4% 8% at 30% 66%, rgba(255, 248, 210, .35), transparent);
 }
 
+/* ==========================================================================
+   Mond-Oberfläche: Krater & Meere (radial-gradient Kachel, repeat-x)
+   ========================================================================== */
 /* Mond: Krater und dunkle Meere, Vorderseite = die bekannte Seite */
 .moon .face {
   background-image:

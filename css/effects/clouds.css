@@ -2,6 +2,10 @@
    Effects: Clouds / Horizon
    ========================================================================== */
 
+/* ==========================================================================
+   Wolken-Container: absolut positioniert, volle Breite, feste Höhe 120px
+   Wird im HTML via JS (Sky.place) in die Szene eingefügt
+   ========================================================================== */
 .clouds {
   position: absolute;
   left: 0;
@@ -10,6 +14,9 @@
   height: 120px;
 }
 
+/* ==========================================================================
+   Wolken-SVG: 100% Breite, 60px Höhe, Farbe via --cloud Token
+   ========================================================================== */
 .clouds svg {
   display: block;
   width: 100%;
@@ -17,6 +24,9 @@
   fill: var(--cloud);
 }
 
+/* ==========================================================================
+   Fade-Gradient: blendet Wolken nach unten transparent aus (60px)
+   ========================================================================== */
 .clouds .fade {
   height: 60px;
   background: linear-gradient(var(--cloud), transparent);
