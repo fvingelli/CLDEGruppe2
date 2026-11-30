@@ -2,19 +2,37 @@
    Component: Community-Filter und Sync-Status
    ========================================================================== */
 
+/* ==========================================================================
+   Feedbar: Grid-Container für Filter-Zeilen
+   ========================================================================== */
 .feedbar { display: grid; gap: 10px; margin: 14px 0 6px; }
 .feedbar .range { margin-bottom: 0; }
 
+/* ==========================================================================
+   Filter-Reihe: Flex-Container für Suche + Select
+   ========================================================================== */
 .frow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .frow input[type=search] { flex: 1 1 180px; min-width: 0; }
 .frow select { flex: 0 1 210px; width: auto; }
 
+/* ==========================================================================
+   Checkbox-Label: Inline-Flex, Akzent-Farbe für Input
+   ========================================================================== */
 .check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; }
 .check input { width: auto; min-height: 0; accent-color: var(--ring); }
 
+/* ==========================================================================
+   Meta-Info: Space-between Layout, gedämpfte Farbe
+   ========================================================================== */
 .fmeta { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; color: var(--text-muted); }
 
+/* ==========================================================================
+   Responsive (≤720px): Select auf volle Breite
+   ========================================================================== */
 @media (max-width: 720px) { .frow select { flex: 1 1 100%; } }
 
+/* ==========================================================================
+   Equipment-Sync-Status: ausgeblendet wenn leer (:empty)
+   ========================================================================== */
 .eqstat { margin: 6px 0 12px; }
 .eqstat:empty { display: none; }

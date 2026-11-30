@@ -2,6 +2,7 @@
    Layout: Header
    ========================================================================== */
 
+/* --- Header: sticky, z-index 10 (über Inhalt, unter Drawer/Overlay) --- */
 header {
   position: sticky;
   top: 0;
@@ -9,6 +10,10 @@ header {
   border-bottom: 1px solid var(--border);
 }
 
+/* ==========================================================================
+   Blur-Hintergrund: Pseudo-Element vermeidet Stacking-Context-Problem
+   (backdrop-filter auf header würde fixed Kinder beschneiden)
+   ========================================================================== */
 /* Der Weichzeichner liegt auf einem Pseudo-Element: backdrop-filter am header selbst würde ihn zum
    Bezugsrahmen für das fixierte Menü machen (das Menü wäre nur so hoch wie die Kopfzeile). */
 header::before {
@@ -21,6 +26,7 @@ header::before {
   backdrop-filter: blur(10px);
 }
 
+/* --- Bar: horizontale Flex-Leiste (Logo, Nav, Toggle, Theme) --- */
 .bar {
   display: flex;
   align-items: center;
@@ -28,6 +34,7 @@ header::before {
   min-height: 56px;
 }
 
+/* --- Brand: Logo + Schriftzug, kein Schrumpfen (flex: 0 0 auto) --- */
 .brand {
   display: flex;
   align-items: center;
@@ -36,12 +43,14 @@ header::before {
   min-width: 0;
 }
 
+/* --- Brand-Logo: feste Grösse, block für sauberes Alignment --- */
 .brand img {
   width: 32px;
   height: 32px;
   display: block;
 }
 
+/* --- Brand-Text: kursiv, breit, uppercase, tracking, nowrap --- */
 .brand span {
   font: italic 600 14px var(--body);
   letter-spacing: .18em;
@@ -50,6 +59,7 @@ header::before {
   white-space: nowrap;
 }
 
+/* --- Hamburger-Button: standardmässig versteckt, im drawer-Modus via nav.css eingeblendet --- */
 .nav-toggle {
   display: none;
   background: none;
@@ -61,15 +71,18 @@ header::before {
   flex: 0 0 auto;
 }
 
+/* --- Hover: dezenter Hintergrund --- */
 .nav-toggle:hover {
   background: var(--sky-soft);
 }
 
+/* --- Icon im Hamburger: 22px --- */
 .nav-toggle .ico {
   width: 22px;
   height: 22px;
 }
 
+/* --- Nav-Container: wächst, zentriert, min-width:0 für Flex-Schrumpfung --- */
 nav {
   flex: 1 1 auto;
   display: flex;
@@ -77,6 +90,9 @@ nav {
   min-width: 0;
 }
 
+/* ==========================================================================
+   Sehr schmale Viewports (< 360px): Brand-Text ausblenden, Bar kompakter
+   ========================================================================== */
 @media (max-width: 360px) {
   .brand span {
     display: none;

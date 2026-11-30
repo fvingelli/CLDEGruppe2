@@ -2,6 +2,9 @@
    Component: Achievements
    ========================================================================== */
 
+/* ==========================================================================
+   Header: Titel + Filter/Status
+   ========================================================================== */
 .ach-head {
   display: flex;
   justify-content: space-between;
@@ -10,6 +13,9 @@
   margin-bottom: 4px;
 }
 
+/* ==========================================================================
+   Liste: Grid mit auto-fill, minmax 150px
+   ========================================================================== */
 .achs {
   list-style: none;
   margin: 0;
@@ -19,6 +25,9 @@
   gap: 12px;
 }
 
+/* ==========================================================================
+   Einzelnes Achievement: Grid-Layout, Border/Background via Tokens
+   ========================================================================== */
 .ach {
   display: grid;
   gap: 4px;
@@ -30,6 +39,7 @@
   background: var(--ach-bg);
 }
 
+/* --- Platzhalter-Kreis: fester Size, innerer Schatten für Tiefe --- */
 .ach .pl {
   width: 44px;
   height: 44px;
@@ -52,6 +62,9 @@
   color: #17613a;
 }
 
+/* ==========================================================================
+   Zustände: got (erreicht), cur (aktuell), lock (gesperrt)
+   ========================================================================== */
 .ach.got {
   border-color: var(--ach-got-border);
   background: var(--ach-got-bg);
@@ -72,6 +85,9 @@
   opacity: .6;
 }
 
+/* ==========================================================================
+   Fortschrittsbalken (Meter): Basis + Füllstand
+   ========================================================================== */
 /* Meter (Fortschrittsbalken) */
 .meter {
   display: block;
@@ -90,6 +106,9 @@
   border-radius: 99px;
 }
 
+/* ==========================================================================
+   Reduced Motion: Transition für Füllstand nur wenn erlaubt
+   ========================================================================== */
 @media (prefers-reduced-motion: no-preference) {
   .bar-fill {
     transition: height .4s;

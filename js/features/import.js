@@ -317,9 +317,8 @@ async function renderImport(){
       const btn = $(`#garminActivityList [data-aid="${activityId}"] .btn`);
       if (btn) { btn.textContent = "Importiere..."; btn.disabled = true; }
       const data = await api.garminImport(activityId);
-      showPreview(data, "garmin");
-      // Zurück zum ersten Tab (Datei) nach Import-Vorschau
-      app.querySelector('[data-src="file"]').click();
+      showPreview(data, "garmin");   // die Vorschau erscheint unter dem Garmin-Tab; gespeichert wird erst mit "Training speichern"
+      if (btn) { btn.textContent = "Importieren"; btn.disabled = false; }
     } catch (err) {
       alert("Import fehlgeschlagen: " + err.message);
       const btn = $(`#garminActivityList [data-aid="${activityId}"] .btn`);

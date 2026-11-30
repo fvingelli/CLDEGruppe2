@@ -2,12 +2,14 @@
    Layout: Main Content Area
    ========================================================================== */
 
+/* --- Main: wächst, relativer Kontext für absolute Kinder, z-index 1 (unter Header) --- */
 main {
   flex: 1;
   position: relative;
   z-index: 1;
 }
 
+/* --- Wrapper: Padding für Stage (Header-Höhe) + 6px Gap, unten Platz für Footer --- */
 main.wrap {
   padding-top: calc(var(--stage) + 6px);
   padding-bottom: 56px;

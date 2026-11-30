@@ -2,6 +2,10 @@
    Effects: Sky Background & Stars
    ========================================================================== */
 
+/* ==========================================================================
+   Himmel-Hintergrund: fixed, full viewport, z-index 0 (hinter Inhalt),
+   Pointer-Events none, 3-Stop Gradient via Tokens
+   ========================================================================== */
 .skyfx {
   position: fixed;
   inset: 0;
@@ -11,6 +15,10 @@
   background: linear-gradient(180deg, var(--sky-a) 0%, var(--sky-b) 52%, var(--sky-c) 100%);
 }
 
+/* ==========================================================================
+   Sterne-Layer: 70% Höhe, 7 radial-gradients als Sternenmuster,
+   gekachelt (260px), Opacity via --stars Token, Transition 2s
+   ========================================================================== */
 .stars {
   position: absolute;
   left: 0;
@@ -30,12 +38,18 @@
   background-size: 260px 260px;
 }
 
+/* ==========================================================================
+   Reduced Motion: Twinkle-Animation nur wenn User keine Reduktion wünscht
+   ========================================================================== */
 @media (prefers-reduced-motion: no-preference) {
   .stars {
     animation: twinkle 7s ease-in-out infinite alternate;
   }
 }
 
+/* ==========================================================================
+   Twinkle-Keyframes: Helligkeit 100% → 55% (7s, ease-in-out, alternate)
+   ========================================================================== */
 @keyframes twinkle {
   from {
     filter: brightness(1);

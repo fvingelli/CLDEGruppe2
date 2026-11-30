@@ -2,6 +2,7 @@
    Layout: Footer
    ========================================================================== */
 
+/* --- Footer: relativer Kontext, z-index 1 (unter Header/Overlay), gedämpfte Typo --- */
 footer {
   position: relative;
   z-index: 1;
