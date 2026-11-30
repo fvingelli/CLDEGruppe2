@@ -2,6 +2,9 @@
    Component: KPIs (Key Performance Indicators)
    ========================================================================== */
 
+/* ==========================================================================
+   KPI-Container: Auto-fit Grid, min 130px, Gap 12px
+   ========================================================================== */
 .kpis {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
@@ -9,6 +12,9 @@
   margin-bottom: 20px;
 }
 
+/* ==========================================================================
+   Einzelnes KPI: Card-Layout, gedämpfter Text, grosser Wert (b)
+   ========================================================================== */
 .kpi {
   background: var(--kpi-bg);
   padding: 14px 16px;

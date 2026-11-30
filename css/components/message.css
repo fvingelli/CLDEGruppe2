@@ -2,12 +2,18 @@
    Component: Messages / Alerts
    ========================================================================== */
 
+/* ==========================================================================
+   Basis-Message: Padding, Radius, Schriftgrösse
+   ========================================================================== */
 .msg {
   padding: 10px 14px;
   border-radius: 10px;
   font-size: 15px;
 }
 
+/* ==========================================================================
+   Varianten: Error (rot) & Success (grün) via Tokens, linker Border-Akzent
+   ========================================================================== */
 .msg.err {
   background: var(--msg-err-bg);
   color: var(--msg-err-color);

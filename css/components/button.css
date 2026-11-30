@@ -2,6 +2,9 @@
    Component: Buttons
    ========================================================================== */
 
+/* ==========================================================================
+   Basis-Button: Primary-Style, Pill-Shape, Transition via Hover
+   ========================================================================== */
 .btn {
   background: var(--ring);
   color: #fff;
@@ -16,6 +19,9 @@
   background: var(--ring-dark);
 }
 
+/* ==========================================================================
+   Varianten: Ghost, Small, Danger (jeweils mit Hover)
+   ========================================================================== */
 .btn.ghost {
   background: none;
   color: var(--ring);
@@ -42,12 +48,18 @@
   background: var(--btn-danger-hover);
 }
 
+/* ==========================================================================
+   Aktions-Gruppe: Flex-Container für Button-Gruppen
+   ========================================================================== */
 .actions {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
 }
 
+/* ==========================================================================
+   Responsive (≤720px): Mindesthöhe 44px (Touch), Buttons füllen Breite
+   ========================================================================== */
 @media (max-width: 720px) {
   .btn {
     min-height: 44px;
