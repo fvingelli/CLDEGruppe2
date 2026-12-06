@@ -34,6 +34,8 @@ const demoSeed = () => {
     const own = lsGet("cw_demo_items",[]).filter(x=>x.visibility==="public").map(x=>({...x, displayName:nick || x.displayName, badge:equip.badge, avatar:equip.avatar}));
     return [...own, ...demoSeed()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)); },
   // Garmin Connect (Demo-Modus)
+  async garminConnect(){ lsSet("cw_garmin_connected", true); return { connected: true }; },
+  async garminDisconnect(){ lsSet("cw_garmin_connected", false); return { message: "Getrennt (Demo)" }; },
   async garminStatus(){
     // Simuliere: nicht verbunden, bis Nutzer "Login" macht
     const connected = lsGet("cw_garmin_connected", false);

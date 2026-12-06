@@ -18,7 +18,7 @@ import sys
 import os
 
 # Backend-Pfad hinzufügen
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 # Environment variables MÜSSEN gesetzt werden BEVOR lambda_function importiert wird
 os.environ.setdefault("TABLE_NAME", "test-table")
@@ -267,15 +267,26 @@ class TestAuthorization(unittest.TestCase):
         claims = {"sub": "other-user", "email": "other@example.com"}
         self.assertFalse(lf_module._check_garmin_allowed("any-uid", claims))
 
-    def test_empty_allowed_user_allows_none(self):
-        """Leerer GARMIN_ALLOWED_USER -> niemand darf."""
+    def test_empty_allowed_user_allows_everyone(self):
+        """Leerer GARMIN_ALLOWED_USER -> alle angemeldeten Nutzer dürfen (jede Person verbindet ihr eigenes Konto)."""
         import os
         os.environ["GARMIN_ALLOWED_USER"] = ""
         import importlib
         import lambda_function as lf_module
         importlib.reload(lf_module)
-        claims = {"sub": "any-user"}
-        self.assertFalse(lf_module._check_garmin_allowed("any-uid", claims))
+        self.assertTrue(lf_module._check_garmin_allowed("any-uid", {"sub": "any-user"}))
+
+    def test_allow_list_restricts(self):
+        """Mit Liste dürfen nur die genannten Konten (E-Mail oder sub, ohne Gross-/Kleinschreibung)."""
+        import os
+        os.environ["GARMIN_ALLOWED_USER"] = "a@x.ch, B@y.ch"
+        import importlib
+        import lambda_function as lf_module
+        importlib.reload(lf_module)
+        self.assertTrue(lf_module._check_garmin_allowed("u1", {"email": "b@Y.ch"}))
+        self.assertFalse(lf_module._check_garmin_allowed("u2", {"email": "c@z.ch"}))
+        os.environ["GARMIN_ALLOWED_USER"] = ""
+        importlib.reload(lf_module)
 
 
 if __name__ == "__main__":

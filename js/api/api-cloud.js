@@ -167,6 +167,9 @@ const cloud = {
     return call("GET", "/feed" + params, null, false);
   },
   // Garmin Connect
+  garminConnect(email, password) {
+    return call("POST", "/garmin/connect", { email, password });
+  },
   garminStatus() {
     return call("GET", "/garmin/status");
   },

@@ -159,6 +159,15 @@ async function renderImport(){
 
     <div id="garminTab" hidden>
       <div id="garminStatus" class="msg info" hidden>Prüfe Garmin-Verbindung...</div>
+      <form id="garminConnectForm" hidden autocomplete="off" style="margin:8px 0; max-width:420px;">
+        <h4>Mit Garmin Connect verbinden</h4>
+        <label>E-Mail von Garmin Connect
+          <input type="email" id="garminEmail" required autocomplete="username"></label>
+        <label>Passwort von Garmin Connect
+          <input type="password" id="garminPassword" required autocomplete="current-password"></label>
+        <p class="muted small">Dein Garmin-Passwort wird nur für die Anmeldung verwendet und nicht gespeichert. Gespeichert werden nur Anmelde-Tokens, getrennt pro Person. Konten mit Zwei-Faktor-Code werden nicht unterstützt: Nutze dann den Dateiimport.</p>
+        <button class="btn" id="garminConnectBtn" type="submit">Verbinden</button>
+      </form>
       <div id="garminActivities" hidden>
         <h4>Deine letzten 20 Aktivitäten</h4>
         <div class="muted small" style="margin-bottom:8px">
@@ -244,6 +253,7 @@ async function renderImport(){
     statusDiv.className = "msg info";
     statusDiv.textContent = "Prüfe Garmin-Verbindung...";
     activitiesDiv.hidden = true;
+    $("#garminConnectForm").hidden = true;
 
     try {
       const res = await api.garminStatus();
@@ -252,9 +262,10 @@ async function renderImport(){
         statusDiv.textContent = "✓ Mit Garmin Connect verbunden";
         await loadGarminActivities();
       } else {
-        statusDiv.className = "msg err";
-        statusDiv.textContent = "✗ Nicht mit Garmin Connect verbunden: " + (res.message || "Unbekannter Fehler");
+        statusDiv.className = "msg info";
+        statusDiv.textContent = "Noch nicht mit Garmin Connect verbunden.";
         activitiesDiv.hidden = true;
+        $("#garminConnectForm").hidden = false;
       }
     } catch (err) {
       statusDiv.className = "msg err";
@@ -326,6 +337,23 @@ async function renderImport(){
     }
   }
 
+  $("#garminConnectForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const statusDiv = $("#garminStatus"), btn = $("#garminConnectBtn"), pw = $("#garminPassword");
+    btn.disabled = true; btn.textContent = "Verbinde...";
+    statusDiv.hidden = false; statusDiv.className = "msg info"; statusDiv.textContent = "Melde bei Garmin Connect an...";
+    try {
+      await api.garminConnect($("#garminEmail").value.trim(), pw.value);
+      pw.value = ""; $("#garminEmail").value = "";
+      await loadGarminStatus();
+    } catch (err) {
+      pw.value = "";
+      statusDiv.className = "msg err"; statusDiv.textContent = "✗ " + err.message;
+    } finally {
+      btn.disabled = false; btn.textContent = "Verbinden";
+    }
+  });
+
   $("#garminRefresh").addEventListener("click", () => {
     // Cache invalidieren (Backend macht das nach Import, aber hier für manuellen Refresh)
     loadGarminStatus();
@@ -346,9 +374,9 @@ async function renderImport(){
     try {
       await api.garminDisconnect();
       statusDiv.className = "msg ok";
-      statusDiv.textContent = "✓ Garmin-Verbindung getrennt. Klicken Sie auf „Aktivitäten neu laden“, um sich neu zu verbinden.";
       btn.textContent = "Verbindung trennen";
       btn.disabled = false;
+      await loadGarminStatus();
     } catch (err) {
       statusDiv.className = "msg err";
       statusDiv.textContent = "✗ Fehler beim Trennen: " + err.message;
@@ -380,7 +408,7 @@ async function renderImport(){
       weightKg: parseFloat(f.get("weightKg")) || 70,
       note: f.get("note").trim(),
       visibility: f.get("visibility")
-    }; if(pendingGarminId) w.garminActivityId = pendingGarminId; try{
+    }; if(pendingGarminId) w.garminActivityId = pendingGarminId; const rp = realismCheck(w.sport,w.durationMin,w.distanceKm); if(rp){ $("#importMsg").innerHTML = `<div class="msg err" role="alert">${esc(rp)}</div>`; return; } try{
       lsSet("cw_weight", w.weightKg); await api.create(w); pendingGarminId = null; $("#importPreview").hidden = true; $("#importFile").value = ""; $("#stravaInput").value = ""; setView("mine"); }catch(err){
       $("#importMsg").innerHTML = `<div class="msg err" role="alert">${esc(err.message)}</div>`; }
   }; }

@@ -72,6 +72,9 @@ table = dynamodb.Table(os.environ["TABLE_NAME"])
 secrets_client = boto3.client("secretsmanager")
 
 GARMIN_SECRET_NAME = os.environ.get("GARMIN_SECRET_NAME", "cloudwalker/garmin-tokens")
+# Wer Garmin nutzen darf: E-Mail-Adressen (oder Cognito-sub), kommagetrennt. Leer = alle angemeldeten Nutzer.
+# Jede Person verbindet ihr eigenes Garmin-Konto; die Tokens liegen pro Person in einem eigenen Secret.
+# Das alte gemeinsame Secret (GARMIN_SECRET_NAME) gehört weiter der ersten Person in der Liste.
 GARMIN_ALLOWED_USER = os.environ.get("GARMIN_ALLOWED_USER", "")
 
 MET = {
@@ -110,38 +113,92 @@ _garmin_activities_cache_time = 0
 CACHE_TTL = 300
 
 
+_garmin_uid = None        # Person, für die die Garmin-Caches gerade gelten
+_garmin_legacy = False    # True: diese Person besitzt das alte gemeinsame Secret
+
+
+def _garmin_for(uid, legacy=False):
+    """Stellt die Garmin-Caches auf eine Person um. Eine Lambda-Instanz bedient nacheinander verschiedene Personen,
+    deshalb werden Tokens, Client und Aktivitätsliste verworfen, sobald jemand anderes anfragt."""
+    global _garmin_uid, _garmin_legacy, _garmin_client, _garmin_tokens_cache, _garmin_cache_time
+    global _garmin_activities_cache, _garmin_activities_cache_time
+    if _garmin_uid != uid:
+        _garmin_client = None
+        _garmin_tokens_cache = None
+        _garmin_cache_time = 0
+        _garmin_activities_cache = None
+        _garmin_activities_cache_time = 0
+        _garmin_uid = uid
+    _garmin_legacy = legacy
+
+
+def _user_secret_id():
+    return f"{GARMIN_SECRET_NAME}/{_garmin_uid}" if _garmin_uid else GARMIN_SECRET_NAME
+
+
 def _load_garmin_tokens():
     global _garmin_tokens_cache, _garmin_cache_time
     now = time.time()
     if _garmin_tokens_cache and now - _garmin_cache_time < 60:
         return _garmin_tokens_cache
-    try:
-        resp = secrets_client.get_secret_value(SecretId=GARMIN_SECRET_NAME)
-        secret = json.loads(resp["SecretString"])
-        _garmin_tokens_cache = secret.get("tokens", {})
-        _garmin_cache_time = now
-        return _garmin_tokens_cache
-    except secrets_client.exceptions.ResourceNotFoundException:
-        return None
-    except Exception as e:
-        print(f"Fehler beim Laden der Garmin Tokens: {e}")
-        return None
+    ids = [_user_secret_id()] + ([GARMIN_SECRET_NAME] if _garmin_legacy else [])
+    for sid in ids:
+        try:
+            resp = secrets_client.get_secret_value(SecretId=sid)
+            secret = json.loads(resp["SecretString"])
+            _garmin_tokens_cache = secret.get("tokens", {})
+            _garmin_cache_time = now
+            return _garmin_tokens_cache
+        except secrets_client.exceptions.ResourceNotFoundException:
+            continue
+        except Exception as e:
+            print(f"Fehler beim Laden der Garmin Tokens: {e}")
+            return None
+    return None
 
 
 def _save_garmin_tokens(tokens: dict):
     global _garmin_tokens_cache, _garmin_cache_time
+    value = json.dumps({"tokens": tokens})
     try:
-        secret = {"tokens": tokens}
-        secrets_client.put_secret_value(
-            SecretId=GARMIN_SECRET_NAME,
-            SecretString=json.dumps(secret),
-        )
+        try:
+            secrets_client.put_secret_value(SecretId=_user_secret_id(), SecretString=value)
+        except secrets_client.exceptions.ResourceNotFoundException:
+            secrets_client.create_secret(Name=_user_secret_id(), SecretString=value,
+                                         Description="Garmin Connect Tokens (Cloudwalker, eine Person)")
         _garmin_tokens_cache = tokens
         _garmin_cache_time = time.time()
         return True
     except Exception as e:
         print(f"Fehler beim Speichern der Garmin Tokens: {e}")
         return False
+
+
+def _garmin_login(email, password):
+    """Meldet sich bei Garmin Connect an und liefert die Tokens. Das Passwort wird nicht gespeichert und nicht geloggt."""
+    try:
+        import garth
+    except ImportError:
+        raise ApiError(500, "Garmin-Anmeldung vorübergehend nicht verfügbar.")
+
+    def no_mfa():
+        raise ApiError(400, "Dein Garmin-Konto verlangt einen Zwei-Faktor-Code. Das wird in der App nicht unterstützt. "
+                            "Nutze stattdessen den Import einer FIT-, ZIP-, GPX- oder TCX-Datei.")
+    client = garth.Client()
+    try:
+        client.login(email, password, prompt_mfa=no_mfa)
+    except ApiError:
+        raise
+    except Exception as e:
+        msg = str(e)
+        print(f"Garmin-Anmeldung fehlgeschlagen: {type(e).__name__}")
+        if "429" in msg or "Too Many" in msg:
+            raise ApiError(429, "Garmin hat die Anmeldung vorübergehend blockiert. Bitte später erneut versuchen oder eine Datei importieren.")
+        raise ApiError(401, "Garmin-Anmeldung fehlgeschlagen: E-Mail oder Passwort falsch, oder Garmin blockiert die Anfrage.")
+    tokens = _extract_tokens_from_garth(client)
+    if not all(tokens.get(k) for k in ("oauth1_token", "oauth1_token_secret", "oauth2_token", "oauth2_token_secret")):
+        raise ApiError(502, "Garmin hat unvollständige Anmeldedaten geliefert. Bitte erneut versuchen.")
+    return tokens
 
 
 def _garmin_debug():
@@ -425,11 +482,20 @@ def _get_garmin_client():
     return client
 
 
+def _reset_activity_cache():
+    global _garmin_activities_cache
+    _garmin_activities_cache = None
+
+
 def _check_garmin_allowed(uid, claims):
-    if not GARMIN_ALLOWED_USER:
+    """Prüft die Freigabe und stellt die Garmin-Caches auf diese Person um."""
+    email = str(claims.get("email", "")).lower()
+    allowed = [a.strip().lower() for a in GARMIN_ALLOWED_USER.split(",") if a.strip()]
+    if allowed and uid.lower() not in allowed and email not in allowed:
         return False
-    email = claims.get("email", "")
-    return uid == GARMIN_ALLOWED_USER or email == GARMIN_ALLOWED_USER
+    legacy = bool(allowed) and (uid.lower() == allowed[0] or email == allowed[0])
+    _garmin_for(uid, legacy)
+    return True
 
 
 def _parse_fit_from_bytes(fit_bytes: bytes):
@@ -603,6 +669,27 @@ def number(data, key, lo, hi, default=None):
     return v
 
 
+# Realismus-Grenzen pro Sportart: (min km/h, max km/h) als Durchschnitt über das ganze Training.
+# Bewusst streng: 10 km in 10 Minuten (60 km/h) wird bei jeder Sportart abgelehnt.
+REALISM_KMH = {"laufen": (3, 22), "gehen": (1.5, 8.5), "wandern": (1, 8), "radfahren": (5, 50), "schwimmen": (0.5, 6)}
+REALISM_OTHER = (0.5, 45)      # Sportarten mit Distanz, die oben nicht aufgeführt sind
+
+
+def realism_problem(sport, duration_min, distance_km):
+    """Gibt eine deutsche Fehlermeldung zurück, wenn Dauer/Distanz nicht plausibel sind, sonst None."""
+    if distance_km <= 0 or duration_min <= 0:
+        return None
+    lo, hi = REALISM_KMH.get(sport, REALISM_OTHER)
+    kmh = distance_km / (duration_min / 60)
+    if kmh > hi:
+        return (f"Unrealistisch: {distance_km:g} km in {duration_min:g} min ergibt {kmh:.1f} km/h. "
+                f"Maximal möglich bei {sport}: {hi:g} km/h. Bitte Dauer und Distanz prüfen.")
+    if kmh < lo:
+        return (f"Unrealistisch langsam: {distance_km:g} km in {duration_min:g} min ergibt {kmh:.1f} km/h. "
+                f"Minimum bei {sport}: {lo:g} km/h. Bitte Dauer und Distanz prüfen.")
+    return None
+
+
 def validate(data):
     sport = data.get("sport")
     if sport not in MET:
@@ -621,16 +708,12 @@ def validate(data):
     if gid and not re.fullmatch(r"\d{1,20}", gid):
         raise ApiError(400, "garminActivityId ungültig")
 
-    # Plausibilitätsprüfung: unrealistische Geschwindigkeit/Tempo verhindern
-    duration = float(data.get("durationMin", 0))
-    distance = float(data.get("distanceKm", 0))
-    if distance > 0 and duration > 0:
-        speed_kmh = distance / (duration / 60)
-        max_allowed = MAX_KMH.get(sport, MAX_KMH_OTHER) * 1.1  # 10% Puffer
-        if speed_kmh > max_allowed:
-            raise ApiError(400, f"Unrealistische Geschwindigkeit: {speed_kmh:.1f} km/h "
-                           f"(Maximum für {sport}: {max_allowed:.1f} km/h). "
-                           f"Bitte Dauer und Distanz prüfen.")
+    # Strenger Realismus-Filter (gleiche Regeln wie js/core/util.js: realismCheck)
+    duration = float(data.get("durationMin", 0) or 0)
+    distance = float(data.get("distanceKm", 0) or 0)
+    problem = realism_problem(sport, duration, distance)
+    if problem:
+        raise ApiError(400, problem)
 
     return {
         **({"garminActivityId": gid} if gid else {}),   # merkt sich importierte Garmin-Aktivitäten, damit sie nicht doppelt erscheinen
@@ -1175,6 +1258,7 @@ def handler(event, _context):
                 d = today - timedelta(weeks=i)
                 year, week, _ = d.isocalendar()
                 shards.append(f"PUBLIC#{year}-{week:02d}")
+            shards.append(FEED_PK)   # ältere öffentliche Trainings (vor dem Wochen-Sharding) haben feedPk = "PUBLIC"
 
             # Alle Shards abfragen und Ergebnisse mergen
             all_items = []
@@ -1235,6 +1319,8 @@ def handler(event, _context):
             w["createdAt"] = now.isoformat()
             w["userId"] = uid
             table.put_item(Item=to_item(w))
+            if w.get("garminActivityId"):
+                _reset_activity_cache()
             return respond(201, clean(w, OWN_FIELDS))
 
         if route == "POST /workouts/import":
@@ -1307,6 +1393,19 @@ def handler(event, _context):
             return respond(200, profile_response(claims, uid))
 
         # --- Garmin Connect ---
+        if route == "POST /garmin/connect":
+            if not _check_garmin_allowed(uid, claims):
+                raise ApiError(403, "Garmin-Import nicht für diesen Nutzer freigeschaltet.")
+            body = parse_body(event)
+            g_email = str(body.get("email") or "").strip()
+            g_pw = str(body.get("password") or "")
+            if not g_email or not g_pw or len(g_email) > 200 or len(g_pw) > 200:
+                raise ApiError(400, "E-Mail und Passwort von Garmin Connect sind erforderlich.")
+            tokens = _garmin_login(g_email, g_pw)
+            if not _save_garmin_tokens(tokens):
+                raise ApiError(500, "Die Garmin-Verbindung konnte nicht gespeichert werden.")
+            return respond(200, {"connected": True})
+
         if route == "GET /garmin/status":
             if not _check_garmin_allowed(uid, claims):
                 raise ApiError(403, "Garmin-Import nicht für diesen Nutzer freigeschaltet.")
@@ -1392,6 +1491,7 @@ def handler(event, _context):
             # Fetch activity metadata from Garmin for fallback (duration, distance)
             fallback_duration = None
             fallback_distance = None
+            activity_details = None
             try:
                 client = _get_garmin_client()
                 activity_details = client.get_activity(aid_int)
@@ -1408,18 +1508,30 @@ def handler(event, _context):
                 print(f"Could not fetch activity metadata for fallback: {e}")
 
             parsed = _download_and_parse_garmin_activity(aid_int, fallback_duration=fallback_duration, fallback_distance=fallback_distance)
+            # Lokales Startdatum und Name aus den Garmin-Metadaten (die Datei selbst kennt nur UTC)
+            meta_name = None
+            try:
+                dto = (activity_details or {}).get("summaryDTO") or {}
+                local = str(dto.get("startTimeLocal") or "")[:10]
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", local):
+                    parsed["date"] = local
+                meta_name = (activity_details or {}).get("activityName")
+                if parsed.get("fallback"):
+                    parsed["sport"] = map_sport(((activity_details or {}).get("activityTypeDTO") or {}).get("typeKey", "laufen"))
+            except Exception as e:
+                print(f"Metadaten nicht nutzbar: {e}")
             parsed["weightKg"] = 70
-            parsed["visibility"] = "private"
-            parsed["note"] = f"Importiert aus Garmin Connect (ID: {aid_int})"
             w = derive(validate(parsed))
-            now = datetime.now(timezone.utc)
-            w["workoutId"] = f"{int(now.timestamp() * 1000):013d}-{uuid.uuid4().hex[:6]}"
-            w["createdAt"] = now.isoformat()
-            w["userId"] = uid
-            w["displayName"] = display_name(claims)
-            table.put_item(Item=to_item(w))
-            _garmin_activities_cache = None
-            return respond(201, clean(w, OWN_FIELDS))
+            # NUR Vorschau: gespeichert wird erst, wenn der Nutzer in der App auf "Training speichern" klickt (POST /workouts).
+            preview = {k: w[k] for k in ("sport", "date", "durationMin", "distanceKm") if k in w}
+            preview.update({
+                "elevationGain": parsed.get("elevationGain"),
+                "garminActivityId": str(aid_int),
+                "startTime": f"{w['date']}T12:00:00",   # lokales Datum, ohne Zeitzone, damit der Browser den Tag nicht verschiebt
+                "name": str(meta_name)[:60] if meta_name else "Garmin Connect",
+                "fallback": bool(parsed.get("fallback")),
+            })
+            return respond(200, preview)
 
         if route == "GET /garmin/debug":
             return respond(200, _garmin_debug())
@@ -1429,12 +1541,16 @@ def handler(event, _context):
             if not _check_garmin_allowed(uid, claims):
                 raise ApiError(403, "Garmin-Import nicht für diesen Nutzer freigeschaltet.")
             try:
-                secrets_client.delete_secret(SecretId=GARMIN_SECRET_NAME, ForceDeleteWithoutRecovery=True)
-                global _garmin_tokens_cache, _garmin_cache_time, _garmin_client
-                _garmin_tokens_cache = None
-                _garmin_cache_time = 0
-                _garmin_client = None
-                return respond(200, {"message": "Garmin-Verbindung getrennt. Tokens gelöscht."})
+                ids = [_user_secret_id()] + ([GARMIN_SECRET_NAME] if _garmin_legacy else [])
+                deleted = False
+                for sid in ids:
+                    try:
+                        secrets_client.delete_secret(SecretId=sid, ForceDeleteWithoutRecovery=True)
+                        deleted = True
+                    except secrets_client.exceptions.ResourceNotFoundException:
+                        pass
+                _garmin_for(None)   # Caches leeren
+                return respond(200, {"message": "Garmin-Verbindung getrennt. Tokens gelöscht." if deleted else "Garmin war nicht verbunden."})
             except secrets_client.exceptions.ResourceNotFoundException:
                 return respond(200, {"message": "Garmin war nicht verbunden."})
             except Exception as e:

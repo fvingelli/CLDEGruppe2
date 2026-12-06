@@ -24,7 +24,7 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 - Registrierung und Login mit E-Mail-Bestätigung (Cognito)
 - Trainings erfassen, ändern und löschen, acht Sportarten
 - Serverseitig berechnet: Tempo, km/h, Kalorien, Statistiken, Serie, Bestleistungen
-- Community-Feed mit Filtern, Suche und Sortierung
+- Community-Feed mit Filtern, Suche, Sortierung und «Mehr laden» (Seitenweise)
 - Import von GPX, TCX, FIT und ZIP (wird im Browser gelesen) mit Vorschau vor dem Speichern
 - Garmin-Connect-Import über das Backend (Vorschau, Speichern erst nach Bestätigung)
 - Galaxie-Multiplikator, Planeten-Leiter, Abzeichen, Profilbild und Nickname
@@ -41,7 +41,7 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | `js/core/`, `js/api/`, `js/ui/`, `js/features/` | Hilfsfunktionen, Cloud- und Demo-Backend, Himmel und Navigation, Ansichten |
 | `assets/images/` | Logo und Favicon |
 | `lambda_function.py` | Die gesamte Backend-Logik (Lambda `cloudwalker-api`) |
-| `template.yaml` | CloudFormation: DynamoDB, Cognito, Lambda, HTTP API mit 13 Routen |
+| `template.yaml` | CloudFormation: DynamoDB, Cognito, Lambda, HTTP API mit 14 Routen |
 | `requirements.txt` | Python-Abhängigkeiten der Lambda |
 | `deploy_garmin.sh` | Baut das Paket, sichert den laufenden Stand, deployt und prüft |
 | `scripts/garmin_login.py` | Einmalige Garmin-Anmeldung, speichert die Tokens in Secrets Manager |
@@ -53,11 +53,11 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 |---|---|
 | Erfassen | Formular im Browser → `POST /workouts` |
 | Verarbeiten | Lambda: Validierung, Tempo (min/km), km/h, Kalorien (MET × Gewicht × Stunden), Statistik, Serie, Bestleistungen |
-| Privat / öffentlich | Feld `visibility`. Nur öffentliche Einträge bekommen das Attribut `feedPk` und landen im Index `feed-index` (Sparse Index). Private Trainings sind per Design nie im Feed. |
-| Datenschutz | Der Feed zeigt Nickname (sonst den Teil der E-Mail vor dem `@`), nie E-Mail, User-ID oder Gewicht. Jede Route ausser `/feed` verlangt ein gültiges Cognito-Token; die Lambda liest und schreibt nur Einträge der eigenen User-ID. |
+| Privat / öffentlich | Feld `visibility`. Nur öffentliche Einträge bekommen das Attribut `feedPk` (`PUBLIC#JJJJ-WW`, eine Partition pro Kalenderwoche) und landen im Index `feed-index` (Sparse Index). Private Trainings sind per Design nie im Feed. |
+| Datenschutz | Öffentliche Trainings brauchen einen Nickname (im Profil gesetzt). Der Feed zeigt den Nickname, nie E-Mail, User-ID oder Gewicht. Jede Route ausser `/feed` verlangt ein gültiges Cognito-Token; die Lambda liest und schreibt nur Einträge der eigenen User-ID. |
 | Galaxie und Profil | Die Lambda berechnet die Galaxie-km und speichert Abzeichen und Profilbild nur, wenn der Planet erreicht ist. Der Browser zeigt sie an. |
 | Dateiimport | GPX, TCX, FIT und ZIP werden im Browser gelesen. Gespeichert wird über das normale `POST /workouts`. |
-| Garmin | Die Lambda holt Aktivitäten mit den Tokens aus Secrets Manager und liefert eine Vorschau. Gespeichert wird erst nach Bestätigung. |
+| Garmin | Die Lambda meldet sich mit den Daten der Person bei Garmin an, speichert nur die Tokens pro Person in Secrets Manager, holt damit Aktivitäten und liefert eine Vorschau. Gespeichert wird erst nach Bestätigung. |
 
 ## API
 
@@ -66,10 +66,11 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | `POST` / `GET` | `/workouts` | JWT |
 | `PUT` / `DELETE` | `/workouts/{id}` | JWT |
 | `GET` | `/stats?today=JJJJ-MM-TT` | JWT |
-| `GET` | `/feed` | keine |
+| `GET` | `/feed?limit=&nextToken=` | keine |
 | `GET` / `PUT` | `/profile` | JWT |
 | `PUT` | `/profile/equip` | JWT |
 | `GET` | `/garmin/status`, `/garmin/activities` | JWT + Freigabe |
+| `POST` | `/garmin/connect` (E-Mail und Passwort von Garmin) | JWT + Freigabe |
 | `POST` | `/garmin/import/{activityId}` (nur Vorschau) | JWT + Freigabe |
 | `DELETE` | `/garmin/disconnect` | JWT + Freigabe |
 
@@ -119,14 +120,16 @@ Beim Registrieren schickt Cognito einen Bestätigungscode per E-Mail. Die App fr
 
 ## Garmin Connect verbinden
 
-Einmalig in der CloudShell (Python 3.10 oder neuer, `pip install` im aktivierten venv ohne `--user`):
+Jede Person verbindet ihr **eigenes** Garmin-Konto direkt in der App: Import → Tab «Garmin» → E-Mail und Passwort von Garmin Connect eingeben → «Verbinden». Das Passwort wird nur für die Anmeldung verwendet und nicht gespeichert. Gespeichert werden nur die Anmelde-Tokens, getrennt pro Person im Secret `cloudwalker/garmin-tokens/<User-ID>`. Konten mit Zwei-Faktor-Code werden in der App nicht unterstützt; dafür gibt es den Dateiimport.
 
-```bash
-pip install garminconnect garth boto3
-python3 scripts/garmin_login.py --email <deine-garmin-mail>
-```
+Wer Garmin nutzen darf, steuert der Stack-Parameter `GarminAllowedUser`:
 
-Das Skript fragt Passwort und, falls aktiv, den Zwei-Faktor-Code ab. Es speichert die Tokens nur, wenn sie vollständig sind, im Secret `cloudwalker/garmin-tokens`. Danach den Stack mit `GarminAllowedUser=<E-Mail oder User-ID>` aktualisieren. Im Garmin-Tab der App steht dann «Mit Garmin Connect verbunden». Ohne Eintrag bei `GarminAllowedUser` ist das Feature deaktiviert.
+- leer: alle angemeldeten Nutzer
+- E-Mail-Adressen mit Komma getrennt: nur diese Konten. Die erste Adresse behält das alte gemeinsame Secret `cloudwalker/garmin-tokens`.
+
+Ändern geht mit `bash deploy_garmin.sh` (das Skript fragt danach) oder in der CloudFormation-Konsole unter «Stack aktualisieren».
+
+Alternativ lassen sich die Tokens in der CloudShell mit `python3 scripts/garmin_login.py --email <garmin-mail>` anlegen. Das Skript schreibt in das gemeinsame Secret und gilt nur für die erste Person der Liste.
 
 ## Tests
 
@@ -140,7 +143,10 @@ Die Tests ersetzen `fitparse` und andere Abhängigkeiten mit `unittest.mock`. F�
 
 - Das Frontend läuft über HTTPS (GitHub Pages). S3 wird nur für das Lambda-ZIP verwendet.
 - Die Lambda hat 29 s Timeout, weil API Gateway Integrationen nach 30 s abbricht.
+- Der Feed liest die letzten 12 Kalenderwochen (plus ältere Einträge der ersten Version mit `feedPk = PUBLIC`). Ältere öffentliche Trainings erscheinen nicht mehr im Feed.
+- Realismus-Filter (Backend und Formular): Es zählt die Durchschnittsgeschwindigkeit aus Distanz und Dauer. Erlaubt sind laufen 3–22 km/h, gehen 1,5–8,5, wandern 1–8, radfahren 5–50, schwimmen 0,5–6, andere Sportarten mit Distanz 0,5–45 km/h. Zum Beispiel werden 10 km in 10 Minuten (60 km/h) bei jeder Sportart abgelehnt.
 - `GET /workouts` liefert höchstens 500 Einträge, `GET /stats` liest nur die erste Seite einer Abfrage. Eine Paginierung fehlt.
+- Jede Person verbindet ihr eigenes Garmin-Konto; das Garmin-Passwort läuft dabei einmal durch die Lambda (wird weder gespeichert noch geloggt).
 - `garminconnect` ist eine inoffizielle Bibliothek. Garmin kann Anmeldungen von AWS-Adressen blockieren; der Import per FIT/ZIP-Datei funktioniert unabhängig davon.
 - CORS erlaubt alle Ursprünge (`*`) und die Lambda nutzt die breite `LabRole`. Für Produktion einschränken.
 - Lambda-Code ändern ohne Skript: ZIP neu bauen, dann `aws lambda update-function-code --function-name cloudwalker-api --zip-file fileb://cloudwalker-lambda.zip`.

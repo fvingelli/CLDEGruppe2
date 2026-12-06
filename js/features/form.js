@@ -38,7 +38,7 @@ async function renderForm(){
   const syncDist = () => { const off = NO_DIST.has(f.elements.sport.value); $("#distLbl").hidden = off; if(off) f.elements.distanceKm.value = ""; };
   f.elements.sport.addEventListener("change", syncDist); syncDist(); f.addEventListener("input", preview); preview();
   $("#cancel")?.addEventListener("click", () => { editing=null; setView("mine"); }); f.onsubmit = async ev => {
-    ev.preventDefault(); const w = read(); try{
+    ev.preventDefault(); const w = read(); const rp = realismCheck(w.sport,w.durationMin,w.distanceKm); if(rp){ $("#formMsg").innerHTML = `<div class="msg err" role="alert">${esc(rp)}</div>`; return; } try{
       lsSet("cw_weight", w.weightKg); if(e) await api.update(e.workoutId, w); else await api.create(w); editing = null; setView("mine");
     }catch(err){ $("#formMsg").innerHTML = `<div class="msg err" role="alert">${esc(err.message)}</div>`; }
   }; }
