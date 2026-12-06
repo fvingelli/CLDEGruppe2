@@ -1,6 +1,14 @@
 "use strict";
-function renderForm(){
+async function renderForm(){
   const e = editing, today = ymd(new Date()); const v = e || {sport:"laufen",date:today,durationMin:"",distanceKm:"",weightKg:lsGet("cw_weight",70),note:"",visibility:"private"};
+  // Profil laden um Nickname-Prüfung für öffentliche Trainings zu machen
+  let hasNick = false;
+  try { const prof = await api.profile(); hasNick = !!prof?.nickname; } catch {}
+  const publicDisabled = !hasNick;
+  const publicHelp = publicDisabled
+    ? "Nickname im Profil setzen, um öffentlich zu teilen."
+    : "Erscheint in der Community unter deinem Nickname. Nur öffentliche Trainings zählen für Planeten, Multiplikator und Erfolge.";
+
   app.innerHTML = `
   <div class="panel" style="max-width:640px">
     <h2>${e?"Training bearbeiten":"Training erfassen"}</h2><br>
@@ -18,7 +26,7 @@ function renderForm(){
       <fieldset class="choice">
         <legend>Wer sieht dieses Training?</legend>
         <label><input type="radio" name="visibility" value="private" ${v.visibility!=="public"?"checked":""}><span><b>Privat</b><br><span class="muted" style="font-weight:400">Nur du siehst es. Zählt nicht für Planeten und Multiplikator.</span></span></label>
-        <label><input type="radio" name="visibility" value="public" ${v.visibility==="public"?"checked":""}><span><b>Öffentlich</b><br><span class="muted" style="font-weight:400">Erscheint in der Community unter deinem Nickname (im Profil änderbar), sonst mit dem Teil deiner E-Mail vor dem @. Nur öffentliche Trainings zählen für Planeten, Multiplikator und Erfolge.</span></span></label>
+        <label><input type="radio" name="visibility" value="public" ${v.visibility==="public"?"checked":""} ${publicDisabled?"disabled":""}><span><b>Öffentlich</b><br><span class="muted" style="font-weight:400">${esc(publicHelp)}</span></span></label>
       </fieldset>
       <div class="preview" id="pv" aria-live="polite"></div>
       <div id="formMsg"></div>

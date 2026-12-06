@@ -42,6 +42,9 @@ Resources:
             - { AttributeName: feedPk, KeyType: HASH }
             - { AttributeName: createdAt, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
+      # Point-in-Time Recovery für Backups / Wiederherstellung
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
 
   # --- Login ---
   UserPool:

@@ -78,7 +78,7 @@ MET = {
     "laufen": 9.8, "radfahren": 7.5, "schwimmen": 8.0, "wandern": 6.0,
     "gehen": 3.8, "krafttraining": 5.0, "yoga": 2.5, "sonstiges": 5.0,
 }
-FEED_PK = "PUBLIC"
+FEED_PK = "PUBLIC"   # Legacy-Konstante, wird durch feed_pk_for_date() ersetzt
 FEED_INDEX = "feed-index"
 PROFILE_SK = "#profile"   # Sort Key des Profil-Eintrags (beginnt mit #, damit er nie wie ein Training aussieht)
 NICK_SK = "#nick"
@@ -88,6 +88,16 @@ PUBLIC_FIELDS = ("workoutId", "displayName", "sport", "date", "durationMin",
                  "distanceKm", "paceMinKm", "speedKmh", "kcal", "note", "createdAt")
 OWN_FIELDS = PUBLIC_FIELDS + ("weightKg", "visibility")
 EQUIP_KEYS = ("badge", "avatar")   # Planet-IDs aus der Planetenleiter (siehe unten)
+
+# Anzahl Wochen für Feed-Shards (Time-Bucket Sharding: PUBLIC#YYYY-WW)
+FEED_SHARD_WEEKS = 12
+
+
+def feed_pk_for_date(date_str: str) -> str:
+    """Gibt den Shard-Key für ein Datum zurück: PUBLIC#YYYY-WW (ISO-Woche)."""
+    d = date.fromisoformat(date_str)
+    year, week, _ = d.isocalendar()
+    return f"PUBLIC#{year}-{week:02d}"
 
 
 # ---------- Garmin Connect Client & Token Management ----------
@@ -610,6 +620,18 @@ def validate(data):
     gid = str(data.get("garminActivityId") or "")
     if gid and not re.fullmatch(r"\d{1,20}", gid):
         raise ApiError(400, "garminActivityId ungültig")
+
+    # Plausibilitätsprüfung: unrealistische Geschwindigkeit/Tempo verhindern
+    duration = float(data.get("durationMin", 0))
+    distance = float(data.get("distanceKm", 0))
+    if distance > 0 and duration > 0:
+        speed_kmh = distance / (duration / 60)
+        max_allowed = MAX_KMH.get(sport, MAX_KMH_OTHER) * 1.1  # 10% Puffer
+        if speed_kmh > max_allowed:
+            raise ApiError(400, f"Unrealistische Geschwindigkeit: {speed_kmh:.1f} km/h "
+                           f"(Maximum für {sport}: {max_allowed:.1f} km/h). "
+                           f"Bitte Dauer und Distanz prüfen.")
+
     return {
         **({"garminActivityId": gid} if gid else {}),   # merkt sich importierte Garmin-Aktivitäten, damit sie nicht doppelt erscheinen
         "sport": sport,
@@ -635,7 +657,8 @@ def to_item(w):
     item = {k: (to_decimal(v) if isinstance(v, float) else v)
             for k, v in w.items() if v is not None}
     if w["visibility"] == "public":
-        item["feedPk"] = FEED_PK
+        # NEU: Time-Bucket Sharding statt statischem "PUBLIC"
+        item["feedPk"] = feed_pk_for_date(w["date"])
     return item
 
 
@@ -1090,7 +1113,11 @@ def profile_response(claims, uid):
 
 def display_name(claims):
     email = claims.get("email", "")
-    return (email.split("@")[0] if email else "anonym")[:30]
+    sub = claims.get("sub", "")
+    # NEU: Anonyme ID statt E-Mail-Präfix (Privacy)
+    if sub:
+        return f"User-{sub[:8]}"
+    return "anonym"
 
 
 def parse_body(event):
@@ -1125,28 +1152,88 @@ def handler(event, _context):
         qs = event.get("queryStringParameters") or {}
 
         if route == "GET /feed":
-            res = table.query(IndexName=FEED_INDEX,
-                              KeyConditionExpression=Key("feedPk").eq(FEED_PK),
-                              ScanIndexForward=False, Limit=50)
-            profiles = profiles_for(res["Items"])
-            for i in res["Items"]:
+            # Query-Parameter für Pagination
+            qs = event.get("queryStringParameters") or {}
+            limit = min(int(qs.get("limit", "50")), 100)  # Max 100 pro Request
+            next_token = qs.get("nextToken")
+
+            # Cursor decodieren (Base64-encoded JSON: {"idx": number})
+            start_idx = 0
+            if next_token:
+                try:
+                    import base64, json
+                    cursor = json.loads(base64.urlsafe_b64decode(next_token + "==").decode())
+                    start_idx = int(cursor.get("idx", 0))
+                except Exception:
+                    pass  # Ungültiger Token → von vorne beginnen
+
+            # NEU: Time-Bucket Sharding – Query über letzte FEED_SHARD_WEEKS Wochen
+            weeks_back = FEED_SHARD_WEEKS
+            today = datetime.now(timezone.utc).date()
+            shards = []
+            for i in range(weeks_back):
+                d = today - timedelta(weeks=i)
+                year, week, _ = d.isocalendar()
+                shards.append(f"PUBLIC#{year}-{week:02d}")
+
+            # Alle Shards abfragen und Ergebnisse mergen
+            all_items = []
+            for pk in shards:
+                res = table.query(
+                    IndexName=FEED_INDEX,
+                    KeyConditionExpression=Key("feedPk").eq(pk),
+                    ScanIndexForward=False,
+                    Limit=50  # pro Shard
+                )
+                all_items.extend(res["Items"])
+
+            # Global nach createdAt sortieren (neueste zuerst)
+            all_items.sort(key=lambda x: x.get("createdAt", ""), reverse=True)
+
+            # Pagination: Slice ab start_idx
+            end_idx = start_idx + limit
+            items = all_items[start_idx:end_idx]
+
+            # NextToken generieren wenn mehr Items existieren
+            next_token_out = None
+            if end_idx < len(all_items):
+                import base64, json
+                cursor = {"idx": end_idx}
+                next_token_out = base64.urlsafe_b64encode(json.dumps(cursor).encode()).decode().rstrip("=")
+
+            profiles = profiles_for(items)
+            for i in items:
                 p = profiles.get(i.get("userId"), {})
                 i["displayName"] = p.get("nickname") or i.get("displayName", "anonym")
                 for k in EQUIP_KEYS:
                     if p.get(k):
                         i[k] = p[k]
-            return respond(200, [clean(i, PUBLIC_FIELDS + EQUIP_KEYS) for i in res["Items"]])
+
+            # NEU: Response als Object mit items + nextToken (statt nur Array)
+            return respond(200, {
+                "items": [clean(i, PUBLIC_FIELDS + EQUIP_KEYS) for i in items],
+                "nextToken": next_token_out
+            })
 
         if not uid:
             raise ApiError(401, "Nicht angemeldet")
 
         if route == "POST /workouts":
             w = derive(validate(parse_body(event)))
+
+            # NEU: Bei public Visibility Nickname prüfen und als displayName nutzen
+            if w["visibility"] == "public":
+                profile = get_profile(uid)
+                if not profile.get("nickname"):
+                    raise ApiError(400, "Für öffentliche Trainings muss im Profil ein Nickname gesetzt sein.")
+                w["displayName"] = profile["nickname"]
+            else:
+                w["displayName"] = display_name(claims)
+
             now = datetime.now(timezone.utc)
             w["workoutId"] = f"{int(now.timestamp() * 1000):013d}-{uuid.uuid4().hex[:6]}"
             w["createdAt"] = now.isoformat()
             w["userId"] = uid
-            w["displayName"] = display_name(claims)
             table.put_item(Item=to_item(w))
             return respond(201, clean(w, OWN_FIELDS))
 
