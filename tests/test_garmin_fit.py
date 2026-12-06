@@ -17,7 +17,7 @@ from unittest.mock import Mock, patch, MagicMock
 import sys
 import os
 
-# Backend-Pfad hinzufügen
+# Backend-Pfad hinzufügen (lambda_function.py liegt im Root)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 # Environment variables MÜSSEN gesetzt werden BEVOR lambda_function importiert wird

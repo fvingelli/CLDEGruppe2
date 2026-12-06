@@ -9,6 +9,8 @@
   padding: 10px 14px;
   border-radius: 10px;
   font-size: 15px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* ==========================================================================

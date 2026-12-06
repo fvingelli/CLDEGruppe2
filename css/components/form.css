@@ -54,6 +54,8 @@ legend {
   border-radius: 8px;
   padding: 10px 14px;
   font-size: 15px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* ==========================================================================

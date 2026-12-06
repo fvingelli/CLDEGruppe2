@@ -81,6 +81,19 @@ MET = {
     "laufen": 9.8, "radfahren": 7.5, "schwimmen": 8.0, "wandern": 6.0,
     "gehen": 3.8, "krafttraining": 5.0, "yoga": 2.5, "sonstiges": 5.0,
 }
+
+# Plausibilitäts-Konfiguration pro Sportart
+SPORT_VALIDATION_CONFIG = {
+    "laufen":        {"min_speed": 3,   "max_speed": 24,  "max_distance": 250, "allow_distance": True},
+    "radfahren":     {"min_speed": 5,   "max_speed": 60,  "max_distance": 500, "allow_distance": True},
+    "schwimmen":     {"min_speed": 0.5, "max_speed": 6,   "max_distance": 30,  "allow_distance": True},
+    "wandern":       {"min_speed": 1,   "max_speed": 9,   "max_distance": 80,  "allow_distance": True},
+    "gehen":         {"min_speed": 1,   "max_speed": 9,   "max_distance": 80,  "allow_distance": True},
+    "krafttraining": {"min_speed": None,"max_speed": None,"max_distance": 0,   "allow_distance": False},
+    "yoga":          {"min_speed": None,"max_speed": None,"max_distance": 0,   "allow_distance": False},
+    "sonstiges":     {"min_speed": None,"max_speed": None,"max_distance": None,"allow_distance": True},
+}
+
 FEED_PK = "PUBLIC"   # Legacy-Konstante, wird durch feed_pk_for_date() ersetzt
 FEED_INDEX = "feed-index"
 PROFILE_SK = "#profile"   # Sort Key des Profil-Eintrags (beginnt mit #, damit er nie wie ein Training aussieht)
@@ -101,6 +114,47 @@ def feed_pk_for_date(date_str: str) -> str:
     d = date.fromisoformat(date_str)
     year, week, _ = d.isocalendar()
     return f"PUBLIC#{year}-{week:02d}"
+
+
+def validate_plausibility(sport: str, duration_min: float, distance_km: float) -> None:
+    """
+    Zentrale Plausibilitätsprüfung für Dauer und Distanz.
+    Wirft ApiError(400, ...) bei Verstoß.
+    """
+    cfg = SPORT_VALIDATION_CONFIG.get(sport)
+    if not cfg:
+        raise ApiError(400, f"Unbekannte Sportart für Plausibilitätsprüfung: {sport}")
+
+    # Dauer validieren: erst NaN/Infinity, dann Range
+    if duration_min is None or duration_min != duration_min or math.isinf(duration_min):
+        raise ApiError(400, "Dauer muss eine gültige Zahl sein")
+    if not (1 <= duration_min <= 1440):
+        raise ApiError(400, "Dauer muss zwischen 1 und 1440 Minuten liegen")
+
+    # Distanz validieren: erst NaN/Infinity, dann Range
+    if distance_km is not None and (distance_km != distance_km or math.isinf(distance_km)):
+        raise ApiError(400, "Distanz muss eine gültige Zahl sein")
+    if distance_km is not None and distance_km < 0:
+        raise ApiError(400, "Distanz darf nicht negativ sein")
+
+    # Distanz-Regeln pro Sportart
+    if not cfg["allow_distance"]:
+        if distance_km is not None and distance_km > 0:
+            raise ApiError(400, f"Bei {sport} ist keine Distanz erlaubt. Bitte Distanz leer lassen oder auf 0 setzen.")
+    else:
+        # Max-Distanz prüfen
+        if cfg["max_distance"] is not None and distance_km is not None and distance_km > cfg["max_distance"]:
+            raise ApiError(400, f"Distanz zu hoch: {distance_km:.1f} km (Maximum für {sport}: {cfg['max_distance']} km)")
+
+    # Geschwindigkeit prüfen (nur wenn Distanz > 0 und Speed-Grenzen definiert)
+    if distance_km is not None and distance_km > 0 and duration_min > 0:
+        speed_kmh = distance_km / (duration_min / 60)
+
+        if cfg["min_speed"] is not None and speed_kmh < cfg["min_speed"]:
+            raise ApiError(400, f"Geschwindigkeit zu niedrig: {speed_kmh:.1f} km/h (Minimum für {sport}: {cfg['min_speed']} km/h). Bitte Dauer und Distanz prüfen.")
+
+        if cfg["max_speed"] is not None and speed_kmh > cfg["max_speed"]:
+            raise ApiError(400, f"{speed_kmh:.1f} km/h sind beim {sport} nicht realistisch. Bitte Dauer und Distanz prüfen.")
 
 
 # ---------- Garmin Connect Client & Token Management ----------
@@ -708,12 +762,12 @@ def validate(data):
     if gid and not re.fullmatch(r"\d{1,20}", gid):
         raise ApiError(400, "garminActivityId ungültig")
 
-    # Strenger Realismus-Filter (gleiche Regeln wie js/core/util.js: realismCheck)
-    duration = float(data.get("durationMin", 0) or 0)
-    distance = float(data.get("distanceKm", 0) or 0)
-    problem = realism_problem(sport, duration, distance)
-    if problem:
-        raise ApiError(400, problem)
+    # Dauer/Distanz für Plausibilitätsprüfung extrahieren (number() validiert schon die Grundbereiche)
+    duration = float(data.get("durationMin", 0))
+    distance = float(data.get("distanceKm", 0)) if data.get("distanceKm") not in (None, "") else 0
+
+    # Zentrale Plausibilitätsprüfung
+    validate_plausibility(sport, duration, distance)
 
     return {
         **({"garminActivityId": gid} if gid else {}),   # merkt sich importierte Garmin-Aktivitäten, damit sie nicht doppelt erscheinen
