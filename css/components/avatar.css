@@ -2,6 +2,9 @@
    Component: Avatars
    ========================================================================== */
 
+/* ==========================================================================
+   Basis: kreisförmig, variable Größe via --s, doppelter Ring-Schatten
+   ========================================================================== */
 .avatar {
   position: relative;
   display: inline-block;
@@ -14,6 +17,9 @@
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--avatar-border);
 }
 
+/* ==========================================================================
+   Highlight (apl): übergroßer Kreis mit innerem Schatten für Glanz-Effekt
+   ========================================================================== */
 .avatar .apl {
   position: absolute;
   left: -30%;
@@ -24,6 +30,9 @@
   box-shadow: inset 0 3px 6px rgba(255, 255, 255, .35);
 }
 
+/* ==========================================================================
+   Icon: zentriert unten, gestrichelter Strich (Pfad/Route)
+   ========================================================================== */
 .avatar svg {
   position: absolute;
   left: 50%;

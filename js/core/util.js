@@ -26,3 +26,13 @@ function computeStats(items, today){
   for(let k=6;k>=0;k--){ const d=new Date(base); d.setDate(d.getDate()-k); const key=ymd(d); last7.push({date:key,...(days[key]??{durationMin:0,distanceKm:0})}); }
   let cur=new Date(base); if(!days[ymd(cur)]) cur.setDate(cur.getDate()-1); let streak=0; while(days[ymd(cur)]){ streak++; cur.setDate(cur.getDate()-1); }
   return {totals:t,last7,bySport:by,bests,streak}; }
+
+// Realismus-Filter: gleiche Grenzen wie realism_problem() im Backend (Min/Max km/h Durchschnitt).
+const REALISM_KMH = {laufen:[3,22], gehen:[1.5,8.5], wandern:[1,8], radfahren:[5,50], schwimmen:[0.5,6]};
+function realismCheck(sport, durationMin, distanceKm){
+  if(!(distanceKm>0) || !(durationMin>0)) return null;
+  const [lo,hi] = REALISM_KMH[sport] || [0.5,45]; const kmh = distanceKm/(durationMin/60);
+  if(kmh>hi) return `Unrealistisch: ${distanceKm} km in ${durationMin} min ergibt ${kmh.toFixed(1)} km/h. Maximal möglich bei ${sport}: ${hi} km/h. Bitte Dauer und Distanz prüfen.`;
+  if(kmh<lo) return `Unrealistisch langsam: ${distanceKm} km in ${durationMin} min ergibt ${kmh.toFixed(1)} km/h. Minimum bei ${sport}: ${lo} km/h. Bitte Dauer und Distanz prüfen.`;
+  return null;
+}

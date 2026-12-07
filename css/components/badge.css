@@ -2,6 +2,9 @@
    Component: Badges
    ========================================================================== */
 
+/* ==========================================================================
+   Standard-Badges: Basis + Varianten (private/public)
+   ========================================================================== */
 .badge {
   font-size: 13px;
   font-weight: 600;
@@ -19,6 +22,9 @@
   color: var(--badge-public-color);
 }
 
+/* ==========================================================================
+   Personal Badge (PBadge): Sonne/Mond-Indikator, fester Kreis mit Glanz
+   ========================================================================== */
 /* Personal Badge (PBadge) - Sonne/Mond Indikator */
 .pbadge {
   position: relative;
@@ -31,6 +37,7 @@
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--pbadge-border);
 }
 
+/* --- Glanz-Effekt: schräger Bogen via ::after --- */
 .pbadge::after {
   content: "";
   position: absolute;
@@ -44,6 +51,7 @@
   box-shadow: 0 0 0 .5px rgba(17, 41, 74, .35);
 }
 
+/* --- Variante in .pname: etwas grösser (20px) --- */
 .pname .pbadge {
   width: 20px;
   height: 20px;

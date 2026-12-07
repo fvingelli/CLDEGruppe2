@@ -2,6 +2,9 @@
    Component: Form Inputs (input, select, textarea)
    ========================================================================== */
 
+/* ==========================================================================
+   Basis-Inputs: Einheitliches Styling, volle Breite, Token-Farben
+   ========================================================================== */
 input,
 select,
 textarea {
@@ -13,6 +16,9 @@ textarea {
   color: var(--text);
 }
 
+/* ==========================================================================
+   Fokus-Zustand: Ring-Farbe + Sky-Soft Shadow, Outline entfernt
+   ========================================================================== */
 input:focus,
 select:focus,
 textarea:focus {
@@ -21,11 +27,17 @@ textarea:focus {
   outline: none;
 }
 
+/* ==========================================================================
+   Textarea: Mindesthöhe, vertikal resizable
+   ========================================================================== */
 textarea {
   min-height: 70px;
   resize: vertical;
 }
 
+/* ==========================================================================
+   Responsive (≤720px): Mindesthöhe 44px für Touch (input, select)
+   ========================================================================== */
 @media (max-width: 720px) {
   input,
   select {
@@ -33,6 +45,9 @@ textarea {
   }
 }
 
+/* ==========================================================================
+   Range-Buttons: Zeitraum-Auswahl (Flex, Wrap, aria-pressed States)
+   ========================================================================== */
 /* Range Buttons (Zeitraum-Auswahl) */
 .range {
   display: flex;
@@ -63,6 +78,9 @@ textarea {
   border-color: var(--range-btn-active-bg);
 }
 
+/* ==========================================================================
+   Equipment-Selektoren (eqs): Chips mit aria-pressed, Haken via ::after
+   ========================================================================== */
 /* Equipment Selectors (eqs) */
 .eqs {
   display: flex;
@@ -97,6 +115,9 @@ textarea {
   content: " ✓";
 }
 
+/* ==========================================================================
+   Choice/Radio-Gruppen: Flex-Layout, Inputs mit Accent-Farbe
+   ========================================================================== */
 /* Choice/Radio Groups */
 .choice {
   display: flex;

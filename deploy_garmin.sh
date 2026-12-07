@@ -23,10 +23,12 @@ OLDUSER=$(aws lambda get-function-configuration --function-name "$FN" --query 'E
 say "   OK: $BK"
 
 say "== 3/6 Wer darf Garmin nutzen?"
-GUSER="${GARMIN_USER:-$OLDUSER}"
-if [ -z "$GUSER" ]; then read -r -p "   E-Mail deines Cloudwalker-Kontos (so wie bei der Anmeldung): " GUSER; fi
-[ -n "$GUSER" ] || fail "Ohne E-Mail ist Garmin für niemanden freigeschaltet."
-say "   Freigeschaltet: $GUSER"
+say "   Bisher: ${OLDUSER:-alle angemeldeten Nutzer}"
+if [ -z "${GARMIN_USER+x}" ]; then
+  read -r -p "   Wer darf Garmin nutzen? Enter = unverändert, 'alle' = alle angemeldeten Nutzer, sonst E-Mails mit Komma (die erste behält die bisherigen Tokens): " ANS
+else ANS="$GARMIN_USER"; fi
+case "$ANS" in "") GUSER="$OLDUSER";; alle|ALLE|Alle) GUSER="";; *) GUSER="$ANS";; esac
+say "   Freigeschaltet: ${GUSER:-alle angemeldeten Nutzer}"
 
 say "== 4/6 Lambda-Paket bauen (Garmin-Bibliotheken für Python 3.12)"
 W=$(mktemp -d); cp lambda_function.py template.yaml "$W/"; mkdir "$W/package"
@@ -62,7 +64,7 @@ API_ID=$(aws cloudformation describe-stack-resources --stack-name "$STACK" --que
 API_URL=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
 BAD=0; check(){ if [ "$1" = "ok" ]; then say "   OK     $2"; else say "   FEHLER $2"; BAD=$((BAD+1)); fi; }
 ROUTES=$(aws apigatewayv2 get-routes --api-id "$API_ID" --query "Items[].RouteKey" --output text | tr '\t' '\n')
-for r in "GET /garmin/status" "GET /garmin/activities" "POST /garmin/import/{activityId}" "DELETE /garmin/disconnect" "PUT /profile/equip" "PUT /profile"; do
+for r in "POST /garmin/connect" "GET /garmin/status" "GET /garmin/activities" "POST /garmin/import/{activityId}" "DELETE /garmin/disconnect" "PUT /profile/equip" "PUT /profile"; do
   echo "$ROUTES" | grep -qxF "$r" && check ok "Route $r" || check bad "Route $r fehlt"
 done
 for p in garmin/status profile; do [ "$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/$p")" = "401" ] && check ok "GET /$p ohne Login: 401 (Route aktiv, geschützt)" || check bad "GET /$p ohne Login antwortet nicht mit 401"; done
@@ -78,7 +80,7 @@ aws secretsmanager describe-secret --secret-id "$SECRET" --query Name --output t
 
 say ""
 if [ "$BAD" -eq 0 ]; then
-  say "   ALLES OK. Nächster Schritt: Garmin einmalig verbinden (garmin_login.py auf deinem Computer)."
+  say "   ALLES OK. Nächster Schritt: In der App unter Import → Garmin mit dem eigenen Garmin-Konto verbinden."
   say "   Zurück bei Problemen:  aws lambda update-function-code --function-name $FN --zip-file fileb://$BK/lambda-live.zip"
 else
   say "   $BAD Prüfung(en) fehlgeschlagen. Schick mir diese Ausgabe."; exit 1

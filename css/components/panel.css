@@ -2,6 +2,9 @@
    Component: Panels / Cards
    ========================================================================== */
 
+/* ==========================================================================
+   Basis-Panel (geteilt mit .kpi): Blur, Border, Radius, Shadow, Padding
+   ========================================================================== */
 .panel,
 .kpi {
   background: var(--panel-bg);
@@ -14,6 +17,9 @@
   position: relative;
 }
 
+/* ==========================================================================
+   Hero Panel: 2-Spalten Grid (Dashboard), grosser Abstand unten
+   ========================================================================== */
 /* Hero Panel (Dashboard) */
 .hero {
   display: grid;
@@ -22,6 +28,9 @@
   margin-bottom: 20px;
 }
 
+/* ==========================================================================
+   Sky Panel: Gradient-Hintergrund, weiss, Overflow hidden, Artwork rechts
+   ========================================================================== */
 .panel.sky {
   background: linear-gradient(110deg, var(--ring) 0%, #2a8ae8 55%, var(--sky) 100%);
   border-color: var(--ring);
@@ -66,6 +75,9 @@
   margin: 0;
 }
 
+/* ==========================================================================
+   Orbit Panel: 2-Spalten Grid (Art + Content), Animationen
+   ========================================================================== */
 /* Orbit Panel */
 .panel.orbit {
   display: grid;
@@ -103,6 +115,9 @@
   }
 }
 
+/* ==========================================================================
+   Animationen: Orbit-Spin + Runner-Bob, Reduced Motion deaktiviert
+   ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
   .orbit-spin,
   .runner {
@@ -110,6 +125,9 @@
   }
 }
 
+/* ==========================================================================
+   Orbit-Display: km-Wert + Multiplier, gross, Ring-Dark
+   ========================================================================== */
 .orbit-km {
   font: 700 38px / 1.1 var(--body);
   color: var(--ring-dark);
@@ -127,6 +145,9 @@
   color: var(--ring-dark);
 }
 
+/* ==========================================================================
+   Boost-Liste: Grid, Rows mit Space-between, Punkte fett
+   ========================================================================== */
 /* Boost List */
 .boost {
   list-style: none;
@@ -149,10 +170,16 @@
   color: var(--ring-dark);
 }
 
+/* ==========================================================================
+   Section-Panel Abstand: einheitlicher Margin-bottom
+   ========================================================================== */
 #app > section.panel {
   margin-bottom: 20px;
 }
 
+/* ==========================================================================
+   Responsive (≤720px): Hero/Cols auf 1 Spalte, Orbit/Sky/Panel kompakter
+   ========================================================================== */
 @media (max-width: 720px) {
   .hero,
   .cols {
@@ -186,6 +213,9 @@
   }
 }
 
+/* ==========================================================================
+   Responsive (≤720px): CSS-Variable --od für Orbit-Diagramm (clamp)
+   ========================================================================== */
 @media (max-width: 720px) {
   :root {
     --od: clamp(48px, 14vw, 68px);

@@ -162,10 +162,14 @@ const cloud = {
   saveEquip(e) {
     return call("PUT", "/profile/equip", e);
   },
-  feed() {
-    return call("GET", "/feed", null, false);
+  feed(opts = {}) {
+    const params = opts.nextToken ? `?nextToken=${encodeURIComponent(opts.nextToken)}` : "";
+    return call("GET", "/feed" + params, null, false);
   },
   // Garmin Connect
+  garminConnect(email, password) {
+    return call("POST", "/garmin/connect", { email, password });
+  },
   garminStatus() {
     return call("GET", "/garmin/status");
   },

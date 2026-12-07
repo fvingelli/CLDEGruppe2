@@ -18,7 +18,7 @@ Parameters:
   GarminAllowedUser:
     Type: String
     Default: ""
-    Description: E-Mail (oder Cognito-sub) des einzigen Cloudwalker-Kontos, das Garmin nutzen darf
+    Description: Wer Garmin nutzen darf - E-Mail-Adressen (oder Cognito-sub), kommagetrennt. Leer = alle angemeldeten Nutzer. Jede Person verbindet ihr eigenes Garmin-Konto in der App.
 
 Resources:
   # --- Daten ---
@@ -42,6 +42,9 @@ Resources:
             - { AttributeName: feedPk, KeyType: HASH }
             - { AttributeName: createdAt, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
+      # Point-in-Time Recovery für Backups / Wiederherstellung
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
 
   # --- Login ---
   UserPool:
@@ -187,7 +190,16 @@ Resources:
       AuthorizerId: !Ref Authorizer
       Target: !Sub integrations/${Integration}
 
-  # --- Garmin Connect (nur für das freigeschaltete Konto, die Lambda prüft das zusätzlich) ---
+  # --- Garmin Connect (jede Person verbindet ihr eigenes Konto; die Lambda prüft die Freigabe zusätzlich) ---
+  RouteGarminConnect:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /garmin/connect
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Authorizer
+      Target: !Sub integrations/${Integration}
+
   RouteGarminStatus:
     Type: AWS::ApiGatewayV2::Route
     Properties:
