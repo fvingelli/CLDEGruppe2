@@ -9,15 +9,25 @@ Browser (GitHub Pages, HTTPS)
    │  Login (E-Mail + Passwort)         ┌──────────────┐
    ├───────────────────────────────────►│   Cognito    │
    │  JWT                               └──────────────┘
-   │  alle Routen ausser /feed (JWT)  ┌─────────────┐  ┌────────┐  ┌──────────────────────┐
-   └─────────────────────────────────►│ API Gateway ├─►│ Lambda ├─►│ DynamoDB             │
-      /feed (ohne Login)              └─────────────┘  └───┬────┘  │  Tabelle: Trainings  │
-                                                           │       │  Index: nur public   │
-                                          Secrets Manager ◄┤       └──────────────────────┘
+   │  alle Routen ausser /feed (JWT)  ┌─────────────┐  ┌────────┐  ┌───────────────────────────┐
+   └─────────────────────────────────►│ API Gateway ├─►│ Lambda ├─►│ DynamoDB                  │
+      /feed (ohne Login)              └─────────────┘  └───┬────┘  │  cloudwalker-workouts     │
+                                                           │       │   (Index: nur public)     │
+                                                           │       │  cloudwalker-users        │
+                                                           │       │  cloudwalker-nicknames    │
+                                          Secrets Manager ◄┤       └───────────────────────────┘
                                           (Garmin-Tokens)  └──► Garmin Connect (extern)
 ```
 
 Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das Backend ist eine einzige Lambda (Python 3.12) hinter einer HTTP API. Alle AWS-Ressourcen werden mit CloudFormation (`template.yaml`) als ein Stack erstellt.
+
+## Datenmodell (DynamoDB)
+
+| Tabelle | Schlüssel | Inhalt |
+|---|---|---|
+| `cloudwalker-workouts` | `userId` (Partition) + `workoutId` (Sort) | Trainings. GSI `feed-index` (`feedPk` + `createdAt`) enthält nur öffentliche Trainings. |
+| `cloudwalker-users` | `userId` | Profil pro Cognito-User: Nickname, Abzeichen, Profilbild |
+| `cloudwalker-nicknames` | `nickname` (kleingeschrieben) | Reservierung mit `ownerId`, damit jeder Nickname nur einmal vergeben wird. Profil und Reservierung werden in einer Transaktion geschrieben. |
 
 ## Funktionen
 
@@ -41,9 +51,10 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | `js/core/`, `js/api/`, `js/ui/`, `js/features/` | Hilfsfunktionen, Cloud- und Demo-Backend, Himmel und Navigation, Ansichten |
 | `assets/images/` | Logo und Favicon |
 | `lambda_function.py` | Die gesamte Backend-Logik (Lambda `cloudwalker-api`) |
-| `template.yaml` | CloudFormation: DynamoDB, Cognito, Lambda, HTTP API mit 14 Routen |
+| `template.yaml` | CloudFormation: 3 DynamoDB-Tabellen, Cognito, Lambda, HTTP API mit 14 Routen |
 | `requirements.txt` | Python-Abhängigkeiten der Lambda |
 | `deploy_garmin.sh` | Baut das Paket, sichert den laufenden Stand, deployt und prüft |
+| `migrate_tables.py` | Einmalig: kopiert Profile und Nicknames aus der früheren Einzeltabelle in die neuen Tabellen |
 | `scripts/garmin_login.py` | Einmalige Garmin-Anmeldung, speichert die Tokens in Secrets Manager |
 | `tests/` | Unit-Tests des Backends |
 
