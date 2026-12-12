@@ -1,6 +1,5 @@
 # SAM build artifacts
 .aws-sam/
-project/backend/.aws-sam/
 
 # Python cache
 __pycache__/
@@ -20,6 +19,3 @@ Thumbs.db
 # Environment
 .env
 .env.local
-
-# Lambda packages (keep package/ but not build artifacts)
-project/backend/package/
