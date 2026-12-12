@@ -30,6 +30,21 @@ else ANS="$GARMIN_USER"; fi
 case "$ANS" in "") GUSER="$OLDUSER";; alle|ALLE|Alle) GUSER="";; *) GUSER="$ANS";; esac
 say "   Freigeschaltet: ${GUSER:-alle angemeldeten Nutzer}"
 
+say "== Strava (optional): Zugangsdaten der Strava-App"
+STRAVA_APP=cloudwalker/strava-app
+if aws secretsmanager describe-secret --secret-id "$STRAVA_APP" >/dev/null 2>&1; then
+  say "   Strava-App ist schon hinterlegt ($STRAVA_APP). Enter = behalten."
+else say "   Noch keine Strava-App hinterlegt. Dafür auf strava.com/settings/api eine App anlegen (Authorization Callback Domain: fvingelli.github.io)."; fi
+if [ -z "${STRAVA_CLIENT_ID+x}" ]; then
+  read -r -p "   Strava Client-ID (Enter = überspringen/behalten): " STRAVA_CLIENT_ID
+  if [ -n "$STRAVA_CLIENT_ID" ]; then read -r -s -p "   Strava Client-Secret (Eingabe bleibt unsichtbar): " STRAVA_CLIENT_SECRET; echo; fi
+fi
+if [ -n "$STRAVA_CLIENT_ID" ] && [ -n "$STRAVA_CLIENT_SECRET" ]; then
+  SV=$(python3 -c 'import json,sys; print(json.dumps({"client_id":sys.argv[1],"client_secret":sys.argv[2]}))' "$STRAVA_CLIENT_ID" "$STRAVA_CLIENT_SECRET")
+  aws secretsmanager put-secret-value --secret-id "$STRAVA_APP" --secret-string "$SV" >/dev/null 2>&1 || aws secretsmanager create-secret --name "$STRAVA_APP" --secret-string "$SV" >/dev/null
+  say "   Strava-App gespeichert."
+fi
+
 say "== 4/6 Lambda-Paket bauen (Garmin-Bibliotheken für Python 3.12)"
 W=$(mktemp -d); cp lambda_function.py template.yaml "$W/"; mkdir "$W/package"
 pip install -q --target "$W/package" --platform manylinux2014_x86_64 --only-binary=:all: --python-version 3.12 --implementation cp -r requirements.txt 2>&1 | grep -v WARNING | tail -3
@@ -64,7 +79,7 @@ API_ID=$(aws cloudformation describe-stack-resources --stack-name "$STACK" --que
 API_URL=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
 BAD=0; check(){ if [ "$1" = "ok" ]; then say "   OK     $2"; else say "   FEHLER $2"; BAD=$((BAD+1)); fi; }
 ROUTES=$(aws apigatewayv2 get-routes --api-id "$API_ID" --query "Items[].RouteKey" --output text | tr '\t' '\n')
-for r in "POST /garmin/connect" "GET /garmin/status" "GET /garmin/activities" "POST /garmin/import/{activityId}" "DELETE /garmin/disconnect" "PUT /profile/equip" "PUT /profile"; do
+for r in "POST /garmin/connect" "GET /garmin/status" "GET /garmin/activities" "POST /garmin/import/{activityId}" "DELETE /garmin/disconnect" "GET /strava/status" "POST /strava/connect" "GET /strava/activity/{activityId}" "DELETE /strava/disconnect" "PUT /profile/equip" "PUT /profile"; do
   echo "$ROUTES" | grep -qxF "$r" && check ok "Route $r" || check bad "Route $r fehlt"
 done
 for p in garmin/status profile; do [ "$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/$p")" = "401" ] && check ok "GET /$p ohne Login: 401 (Route aktiv, geschützt)" || check bad "GET /$p ohne Login antwortet nicht mit 401"; done

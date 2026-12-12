@@ -37,6 +37,7 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 - Community-Feed mit Filtern, Suche, Sortierung und «Mehr laden» (Seitenweise)
 - Import von GPX, TCX, FIT und ZIP (wird im Browser gelesen) mit Vorschau vor dem Speichern
 - Garmin-Connect-Import über das Backend (Vorschau, Speichern erst nach Bestätigung)
+- Strava-Import per OAuth: «Mit Strava verbinden», danach Aktivitäts-URL oder ID einfügen (Vorschau, Speichern erst nach Bestätigung)
 - Galaxie-Multiplikator, Planeten-Leiter, Abzeichen, Profilbild und Nickname
 - Hell- und Dunkelmodus, responsives Layout
 - Demo-Modus ohne Backend (Daten nur lokal im Browser)
@@ -51,7 +52,7 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | `js/core/`, `js/api/`, `js/ui/`, `js/features/` | Hilfsfunktionen, Cloud- und Demo-Backend, Himmel und Navigation, Ansichten |
 | `assets/images/` | Logo und Favicon |
 | `lambda_function.py` | Die gesamte Backend-Logik (Lambda `cloudwalker-api`) |
-| `template.yaml` | CloudFormation: 3 DynamoDB-Tabellen, Cognito, Lambda, HTTP API mit 14 Routen |
+| `template.yaml` | CloudFormation: 3 DynamoDB-Tabellen, Cognito, Lambda, HTTP API mit 18 Routen |
 | `requirements.txt` | Python-Abhängigkeiten der Lambda |
 | `deploy_garmin.sh` | Baut das Paket, sichert den laufenden Stand, deployt und prüft |
 | `migrate_tables.py` | Einmalig: kopiert Profile und Nicknames aus der früheren Einzeltabelle in die neuen Tabellen |
@@ -68,6 +69,7 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | Datenschutz | Öffentliche Trainings brauchen einen Nickname (im Profil gesetzt). Der Feed zeigt den Nickname, nie E-Mail, User-ID oder Gewicht. Jede Route ausser `/feed` verlangt ein gültiges Cognito-Token; die Lambda liest und schreibt nur Einträge der eigenen User-ID. |
 | Galaxie und Profil | Die Lambda berechnet die Galaxie-km und speichert Abzeichen und Profilbild nur, wenn der Planet erreicht ist. Der Browser zeigt sie an. |
 | Dateiimport | GPX, TCX, FIT und ZIP werden im Browser gelesen. Gespeichert wird über das normale `POST /workouts`. |
+| Strava | Der Browser leitet zu strava.com weiter, die Person erlaubt den Zugriff und kommt mit einem Code zurück. Die Lambda tauscht den Code gegen Tokens (Client-Secret nur im Secrets Manager `cloudwalker/strava-app`), speichert sie pro Person (`cloudwalker/strava-tokens/<sub>`), erneuert sie bei Ablauf und liefert eine Vorschau. Es sind nur die eigenen Aktivitäten der verbundenen Person abrufbar. Bereits importierte Aktivitäten werden abgelehnt (409). |
 | Garmin | Die Lambda meldet sich mit den Daten der Person bei Garmin an, speichert nur die Tokens pro Person in Secrets Manager, holt damit Aktivitäten und liefert eine Vorschau. Gespeichert wird erst nach Bestätigung. |
 
 ## API
@@ -84,6 +86,17 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | `POST` | `/garmin/connect` (E-Mail und Passwort von Garmin) | JWT + Freigabe |
 | `POST` | `/garmin/import/{activityId}` (nur Vorschau) | JWT + Freigabe |
 | `DELETE` | `/garmin/disconnect` | JWT + Freigabe |
+| `GET` | `/strava/status`, `/strava/activity/{activityId}` | JWT |
+| `POST` | `/strava/connect` (Code von Strava) | JWT |
+| `DELETE` | `/strava/disconnect` | JWT |
+
+## Strava einrichten (einmalig)
+
+1. Auf https://www.strava.com/settings/api eine API-Anwendung erstellen. **Authorization Callback Domain:** `fvingelli.github.io`
+2. `bash ~/deploy_garmin.sh` ausführen und bei der Frage Client-ID und Client-Secret eingeben (das Secret wird nicht angezeigt).
+3. In der App: Import → Strava → «Mit Strava verbinden».
+
+Hinweis: Eine neue Strava-App hat ein Limit von einem Athleten (dem Ersteller). Weitere Personen brauchen eine Freischaltung durch Strava oder müssen der App als Teammitglied hinzugefügt werden.
 
 ## Lokal ausprobieren (ohne AWS)
 
