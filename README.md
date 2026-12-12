@@ -55,8 +55,6 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | `template.yaml` | CloudFormation: 3 DynamoDB-Tabellen, Cognito, Lambda, HTTP API mit 14 Routen |
 | `requirements.txt` | Python-Abhängigkeiten der Lambda |
 | `deploy_garmin.sh` | Baut das Paket, sichert den laufenden Stand, deployt und prüft |
-| `migrate_tables.py` | Einmalig: kopiert Profile und Nicknames aus der früheren Einzeltabelle in die neuen Tabellen |
-| `scripts/garmin_login.py` | Einmalige Garmin-Anmeldung, speichert die Tokens in Secrets Manager |
 | `tests/` | Unit-Tests des Backends |
 
 ## Was wo passiert
@@ -140,8 +138,6 @@ Wer Garmin nutzen darf, steuert der Stack-Parameter `GarminAllowedUser`:
 - E-Mail-Adressen mit Komma getrennt: nur diese Konten. Die erste Adresse behält das alte gemeinsame Secret `cloudwalker/garmin-tokens`.
 
 Ändern geht mit `bash deploy_garmin.sh` (das Skript fragt danach) oder in der CloudFormation-Konsole unter «Stack aktualisieren».
-
-Alternativ lassen sich die Tokens in der CloudShell mit `python3 scripts/garmin_login.py --email <garmin-mail>` anlegen. Das Skript schreibt in das gemeinsame Secret und gilt nur für die erste Person der Liste.
 
 ## Tests
 
