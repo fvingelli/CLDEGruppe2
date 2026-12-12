@@ -182,17 +182,4 @@ const cloud = {
   garminDisconnect() {
     return call("DELETE", "/garmin/disconnect");
   },
-  // Strava (OAuth: Anmeldung bei Strava, Cloudwalker sieht das Passwort nie)
-  stravaStatus() {
-    return call("GET", "/strava/status");
-  },
-  stravaConnect(code, scope) {
-    return call("POST", "/strava/connect", { code, scope });
-  },
-  stravaActivity(id) {
-    return call("GET", "/strava/activity/" + encodeURIComponent(id));
-  },
-  stravaDisconnect() {
-    return call("DELETE", "/strava/disconnect");
-  },
 };

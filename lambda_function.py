@@ -758,9 +758,6 @@ def validate(data):
     if visibility not in ("private", "public"):
         raise ApiError(400, "visibility muss private oder public sein")
     note = str(data.get("note", "")).strip()[:280]
-    sid = str(data.get("stravaActivityId") or "")
-    if sid and not re.fullmatch(r"\d{1,20}", sid):
-        raise ApiError(400, "stravaActivityId ungültig")
     gid = str(data.get("garminActivityId") or "")
     if gid and not re.fullmatch(r"\d{1,20}", gid):
         raise ApiError(400, "garminActivityId ungültig")
@@ -773,7 +770,6 @@ def validate(data):
     validate_plausibility(sport, duration, distance)
 
     return {
-        **({"stravaActivityId": sid} if sid else {}),   # merkt sich importierte Strava-Aktivitäten, damit sie nicht doppelt erscheinen
         **({"garminActivityId": gid} if gid else {}),   # merkt sich importierte Garmin-Aktivitäten, damit sie nicht doppelt erscheinen
         "sport": sport,
         "date": d.isoformat(),
@@ -1284,114 +1280,6 @@ def get_own(uid, wid):
     return res["Item"]
 
 
-# ---------- Strava (echtes OAuth: jede Person verbindet ihr eigenes Strava-Konto) ----------
-# Die App-Zugangsdaten (client_id, client_secret) liegen im Secret STRAVA_APP_SECRET, die Tokens je Person
-# im Secret STRAVA_TOKEN_PREFIX/<sub>. Das Passwort von Strava sieht Cloudwalker nie: Die Anmeldung läuft bei Strava.
-import urllib.request
-import urllib.parse
-import urllib.error
-
-STRAVA_APP_SECRET = os.environ.get("STRAVA_APP_SECRET", "cloudwalker/strava-app")
-STRAVA_TOKEN_PREFIX = os.environ.get("STRAVA_TOKEN_PREFIX", "cloudwalker/strava-tokens")
-STRAVA_SPORTS = {
-    "Run": "laufen", "TrailRun": "laufen", "VirtualRun": "laufen",
-    "Ride": "radfahren", "VirtualRide": "radfahren", "EBikeRide": "radfahren", "MountainBikeRide": "radfahren",
-    "GravelRide": "radfahren", "Handcycle": "radfahren",
-    "Swim": "schwimmen", "Hike": "wandern", "Walk": "gehen",
-    "WeightTraining": "krafttraining", "Workout": "krafttraining", "Crossfit": "krafttraining", "Yoga": "yoga",
-}
-
-
-def _secret_json(secret_id):
-    """Liest ein JSON-Secret; None, wenn es nicht existiert."""
-    try:
-        return json.loads(secrets_client.get_secret_value(SecretId=secret_id)["SecretString"])
-    except secrets_client.exceptions.ResourceNotFoundException:
-        return None
-
-
-def _strava_app():
-    app = _secret_json(STRAVA_APP_SECRET)
-    if app and app.get("client_id") and app.get("client_secret"):
-        return app
-    return None
-
-
-def _strava_secret_id(uid):
-    return f"{STRAVA_TOKEN_PREFIX}/{uid}"
-
-
-def _strava_save(uid, tokens):
-    value = json.dumps(tokens)
-    try:
-        secrets_client.put_secret_value(SecretId=_strava_secret_id(uid), SecretString=value)
-    except secrets_client.exceptions.ResourceNotFoundException:
-        secrets_client.create_secret(Name=_strava_secret_id(uid), SecretString=value,
-                                     Description="Strava-Tokens (Cloudwalker, eine Person)")
-
-
-def _strava_http(url, data=None, token=None):
-    """Ein HTTPS-Aufruf an Strava; liefert das JSON. Strava-Fehler werden zu verständlichen ApiErrors (nie 401, das loggt die App aus)."""
-    headers = {"Accept": "application/json"}
-    body = None
-    if data is not None:
-        body = urllib.parse.urlencode(data).encode()
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, data=body, headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            return json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as e:
-        print(f"Strava HTTP {e.code} für {url.split('?')[0]}")
-        if e.code == 429:
-            raise ApiError(429, "Strava hat zu viele Anfragen erhalten. Bitte in einigen Minuten erneut versuchen.")
-        if e.code in (401, 403):
-            raise ApiError(400, "Strava verweigert den Zugriff. Bitte die Verbindung trennen und neu verbinden (Zugriff auf Aktivitäten erlauben).")
-        if e.code == 404:
-            raise ApiError(404, "Aktivität nicht gefunden. Es können nur eigene Aktivitäten des verbundenen Strava-Kontos geladen werden.")
-        raise ApiError(502, "Strava ist gerade nicht erreichbar. Bitte später erneut versuchen.")
-    except (urllib.error.URLError, TimeoutError):
-        raise ApiError(502, "Strava ist gerade nicht erreichbar. Bitte später erneut versuchen.")
-
-
-def _strava_access_token(uid):
-    """Liefert einen gültigen Access-Token; erneuert ihn bei Bedarf mit dem Refresh-Token."""
-    tokens = _secret_json(_strava_secret_id(uid))
-    if not tokens or not tokens.get("refresh_token"):
-        raise ApiError(400, "Strava ist nicht verbunden. Bitte zuerst mit Strava verbinden.")
-    if int(tokens.get("expires_at", 0)) - 60 > time.time() and tokens.get("access_token"):
-        return tokens["access_token"]
-    app = _strava_app()
-    if not app:
-        raise ApiError(503, "Strava ist in dieser Installation nicht eingerichtet.")
-    new = _strava_http("https://www.strava.com/oauth/token", data={
-        "client_id": app["client_id"], "client_secret": app["client_secret"],
-        "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]})
-    tokens = {"access_token": new["access_token"], "refresh_token": new.get("refresh_token", tokens["refresh_token"]),
-              "expires_at": new.get("expires_at", 0)}
-    _strava_save(uid, tokens)
-    return tokens["access_token"]
-
-
-def strava_preview(activity):
-    """Wandelt eine Strava-Aktivität in die Vorschau um (gleiche Felder wie beim Garmin-Import)."""
-    sport = STRAVA_SPORTS.get(activity.get("sport_type") or activity.get("type") or "", "sonstiges")
-    seconds = activity.get("moving_time") or activity.get("elapsed_time") or 0
-    distance_m = activity.get("distance") or 0
-    local = str(activity.get("start_date_local") or activity.get("start_date") or "")
-    local = local[:-1] if local.endswith("Z") else local          # lokale Startzeit, ohne UTC-Verschiebung
-    return {
-        "sport": sport,
-        "durationMin": round(seconds / 60, 1),
-        "distanceKm": round(distance_m / 1000, 2),
-        "elevationGain": round(activity.get("total_elevation_gain") or 0),
-        "startTime": local,
-        "name": str(activity.get("name") or "")[:80],
-        "stravaActivityId": str(activity.get("id") or ""),
-    }
-
-
 def handler(event, _context):
     try:
         route = event["routeKey"]
@@ -1722,55 +1610,6 @@ def handler(event, _context):
             except Exception as e:
                 print(f"Fehler beim Trennen der Garmin-Verbindung: {e}")
                 raise ApiError(500, "Fehler beim Trennen der Garmin-Verbindung.")
-
-        # --- Strava (OAuth) ---
-        if route == "GET /strava/status":
-            app = _strava_app()
-            connected = bool(app and _secret_json(_strava_secret_id(uid)))
-            return respond(200, {"configured": bool(app), "clientId": app["client_id"] if app else None, "connected": connected})
-
-        if route == "POST /strava/connect":
-            app = _strava_app()
-            if not app:
-                raise ApiError(503, "Strava ist in dieser Installation nicht eingerichtet.")
-            body = parse_body(event)
-            code = str(body.get("code") or "").strip()
-            scope = str(body.get("scope") or "")
-            if not re.fullmatch(r"[A-Za-z0-9_\-]{10,100}", code):
-                raise ApiError(400, "Ungültiger Strava-Code. Bitte die Verbindung erneut starten.")
-            if "activity:read" not in scope:
-                raise ApiError(400, "Bitte bei Strava den Zugriff auf deine Aktivitäten erlauben.")
-            res = _strava_http("https://www.strava.com/oauth/token", data={
-                "client_id": app["client_id"], "client_secret": app["client_secret"],
-                "code": code, "grant_type": "authorization_code"})
-            if not res.get("access_token") or not res.get("refresh_token"):
-                raise ApiError(502, "Strava hat unvollständige Anmeldedaten geliefert. Bitte erneut versuchen.")
-            _strava_save(uid, {"access_token": res["access_token"], "refresh_token": res["refresh_token"],
-                               "expires_at": res.get("expires_at", 0)})
-            return respond(200, {"connected": True})
-
-        if route == "GET /strava/activity/{activityId}":
-            activity_id = str(event["pathParameters"]["activityId"])
-            if not re.fullmatch(r"\d{1,20}", activity_id):
-                raise ApiError(400, "Ungültige Strava-Aktivitäts-ID")
-            if activity_id in {w.get("stravaActivityId") for w in all_workouts(uid)}:
-                raise ApiError(409, "Diese Aktivität wurde bereits importiert.")
-            token = _strava_access_token(uid)
-            activity = _strava_http(f"https://www.strava.com/api/v3/activities/{activity_id}", token=token)
-            return respond(200, strava_preview(activity))
-
-        if route == "DELETE /strava/disconnect":
-            tokens = _secret_json(_strava_secret_id(uid))
-            if tokens and tokens.get("access_token"):
-                try:
-                    _strava_http("https://www.strava.com/oauth/deauthorize", data={"access_token": tokens["access_token"]})
-                except ApiError:
-                    pass                                  # lokal trennen wir in jedem Fall
-            try:
-                secrets_client.delete_secret(SecretId=_strava_secret_id(uid), ForceDeleteWithoutRecovery=True)
-            except secrets_client.exceptions.ResourceNotFoundException:
-                pass
-            return respond(200, {"message": "Strava-Verbindung getrennt."})
 
         raise ApiError(404, "Route unbekannt")
 

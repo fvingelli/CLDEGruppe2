@@ -13,7 +13,7 @@ function start(){
    * @returns {void}
    */
   loadEquip(); equipSynced = false; eqSync.state = "idle"; eqSeq++; $("#nav").hidden = false; navToggle.hidden = false; myNick = null; showWho(); fitNav();
-  api.profile().then(p => { myNick = p.nickname || null; showWho(); }).catch(()=>{}); setView(sessionStorage.getItem("cw_strava_cb") ? "import" : "dash"); }
+  api.profile().then(p => { myNick = p.nickname || null; showWho(); }).catch(()=>{}); setView("dash"); }
 $("#demoBanner").hidden = !DEMO; Sky.place();
 
 /* ============================================================

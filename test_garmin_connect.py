@@ -108,7 +108,7 @@ class RealismTests(unittest.TestCase):
             with self.assertRaises(self.lf.ApiError) as c:
                 self._v(sport, 10, 10)
             self.assertEqual(c.exception.status, 400)
-        with self.assertRaises(self.lf.ApiError):     # Radfahren: Grenze liegt bei 60 km/h, darüber wird abgelehnt
+        with self.assertRaises(self.lf.ApiError):     # Radfahren: Grenze liegt bei 60 km/h
             self._v("radfahren", 10, 12)
 
     def test_plausible_values_pass(self):
