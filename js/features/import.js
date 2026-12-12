@@ -1,5 +1,5 @@
 "use strict";
-/* ---------- Import: GPX/TCX/FIT Dateien & Strava ---------- */
+/* ---------- Import: GPX/TCX/FIT Dateien & Garmin ---------- */
 function parseGPX(xmlText){
   const parser = new DOMParser(); const xml = parser.parseFromString(xmlText, "text/xml"); const err = xml.querySelector("parsererror");
   if(err) throw new Error("Ungültiges GPX: "+err.textContent.trim().slice(0,200)); const trkpts = xml.querySelectorAll("trkpt, rtept, wpt");
@@ -113,48 +113,23 @@ function detectSport(distKm, durMin, gain, coords){
   if(speed>25) return "radfahren";
   if(speed>12) return "laufen"; // schnelles Laufen / Tempo
   if(speed>6) return "laufen"; if(speed>3) return "wandern"; return "gehen"; }
-async function fetchStravaActivity(urlOrId){
-  // Erwarte Strava Aktivitäts-URL (https://www.strava.com/activities/1234567890) oder nur die ID
-  let id = urlOrId.trim(); const m = id.match(/strava\.com\/activities\/(\d+)/i); if(m) id = m[1]; if(!/^\d+$/.test(id)) throw new Error("Keine gültige Strava-Aktivitäts-ID oder URL");
-  // Im Demo-Modus: Simulieren wir einen Fetch (da kein echter Backend-Proxy für Strava OAuth existiert)
-  if(DEMO){
-    // Simuliere realistische Daten basierend auf der ID (deterministisch)
-    const seed = parseInt(id.slice(-6)); const sports = ["laufen","radfahren","schwimmen","wandern"]; const sport = sports[seed % sports.length];
-    const dist = [5,10,21.1,42.2,50,100,200][seed % 7]; const pace = sport==="radfahren" ? 25+seed%15 : sport==="schwimmen" ? 2+seed%2 : 4+seed%6; const dur = Math.round(dist/pace*60);
-    return {
-      sport, distanceKm: dist, durationMin: dur,
-      elevationGain: Math.round(dist*10+seed%500),
-      startTime: new Date(Date.now()-seed*86400000).toISOString(),
-      name: `Strava Aktivität #${id}`
-    }; }
-  // Echter Backend-Call wäre hier: /api/strava/activity/:id (erfordert Strava OAuth Token im Backend)
-  throw new Error("Strava-Import benötigt Backend-Integration (OAuth). Im Demo-Modus werden Beispieldaten erzeugt."); }
 async function renderImport(){
   busy();
   app.innerHTML = `
   <div class="panel" style="max-width:720px">
     <h2>Training importieren</h2>
-    <p class="muted">Lade eine GPX-, TCX- oder FIT-Datei hoch, oder gib eine Strava-Aktivitäts-URL/ID ein. Die Daten werden ausgelesen und du kannst sie vor dem Speichern prüfen.</p>
+    <p class="muted">Lade eine GPX-, TCX- oder FIT-Datei hoch, oder hole deine Garmin-Aktivität direkt aus Garmin Connect. Die Daten werden ausgelesen und du kannst sie vor dem Speichern prüfen.</p>
 
     <div class="tabs" role="group" aria-label="Import-Quelle" style="margin-bottom:16px">
       <button type="button" data-src="file" aria-pressed="true" class="tab-btn">Datei hochladen</button>
-      <button type="button" data-src="strava" aria-pressed="false" class="tab-btn">Strava</button>
       <button type="button" data-src="garmin" aria-pressed="false" class="tab-btn">Garmin</button>
     </div>
 
     <div id="fileTab">
       <label>Garmin-Datei (FIT oder ZIP), GPX oder TCX
         <input type="file" id="importFile" accept=".fit,.zip,.gpx,.tcx" required>
-        <span class="muted small">So kommen deine Garmin-Daten hierher: In Garmin Connect (Web) die Aktivität öffnen, dann Zahnrad → „Original exportieren“ (ZIP mit FIT-Datei) oder GPX/TCX wählen. Von der Uhr direkt geht es per USB: Ordner GARMIN/Activity. Alles wird in deinem Browser gelesen, es ist keine Anmeldung bei Garmin nötig.</span>
+        <span class="muted small">So kommen deine Garmin-Daten hierher: In Garmin Connect (Web) die Aktivität öffnen, dann Zahnrad → „Original exportieren“ (ZIP mit FIT-Datei) oder GPX/TCX wählen. Von der Uhr direkt geht es per USB: Ordner GARMIN/Activity. Alles wird in deinem Browser gelesen, es ist keine Anmeldung bei Garmin nötig. Aus Strava: Aktivität öffnen, „…“ → „GPX exportieren“ und die Datei hier hochladen.</span>
       </label>
-    </div>
-
-    <div id="stravaTab" hidden>
-      <label>Strava Aktivitäts-URL oder ID
-        <input type="url" id="stravaInput" placeholder="https://www.strava.com/activities/1234567890 oder nur 1234567890">
-        <span class="muted small">Im Demo-Modus werden Beispieldaten erzeugt. Für echte Daten braucht es ein Backend mit Strava OAuth.</span>
-      </label>
-      <div class="actions" style="margin-top:8px"><button class="btn" id="stravaFetch">Daten laden</button></div>
     </div>
 
     <div id="garminTab" hidden>
@@ -219,7 +194,6 @@ async function renderImport(){
     app.querySelectorAll(".tab-btn").forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true");
     const src = b.dataset.src;
     $("#fileTab").hidden = src !== "file";
-    $("#stravaTab").hidden = src !== "strava";
     $("#garminTab").hidden = src !== "garmin";
     $("#importPreview").hidden = true;
     if (src === "file") {
@@ -237,14 +211,6 @@ async function renderImport(){
       else throw new Error("Nicht unterstütztes Format: "+ext); showPreview(data, "file"); }catch(err){
       $("#importPreview").hidden = true; alert("Fehler beim Lesen: "+err.message); }
   });
-  // Strava fetch
-  $("#stravaFetch").addEventListener("click", async () => {
-    const input = $("#stravaInput").value.trim(); if(!input){ alert("Bitte Strava URL oder ID eingeben"); return; }
-    try{
-      const data = await fetchStravaActivity(input); showPreview(data, "strava"); }catch(err){
-      alert("Fehler: "+err.message); }
-  });
-
   // Garmin functions
   async function loadGarminStatus() {
     const statusDiv = $("#garminStatus");
@@ -399,7 +365,7 @@ async function renderImport(){
     $("#importData").textContent = `Erkannt: ${SPORTS[data.sport]} • ${fmtDur(data.durationMin)} • ${data.distanceKm?num(data.distanceKm,2)+" km":"–"} • ${data.elevationGain?data.elevationGain+" Hm":"–"} • ca. ${kcal} kcal`;
     window.scrollTo({top:$("#importPreview").offsetTop-80, behavior:"smooth"}); }
   // Form submit
-  $("#importCancel").onclick = () => { $("#importPreview").hidden = true; $("#importFile").value=""; $("#stravaInput").value=""; }; $("#importForm").onsubmit = async ev => {
+  $("#importCancel").onclick = () => { $("#importPreview").hidden = true; $("#importFile").value=""; }; $("#importForm").onsubmit = async ev => {
     ev.preventDefault(); const f = new FormData(ev.target); const w = {
       sport: f.get("sport"),
       date: f.get("date"),
@@ -408,7 +374,7 @@ async function renderImport(){
       weightKg: parseFloat(f.get("weightKg")) || 70,
       note: f.get("note").trim(),
       visibility: f.get("visibility")
-    }; if(pendingGarminId) w.garminActivityId = pendingGarminId; const rp = realismCheck(w.sport,w.durationMin,w.distanceKm); if(rp){ $("#importMsg").innerHTML = `<div class="msg err" role="alert">${esc(rp)}</div>`; return; } try{
-      lsSet("cw_weight", w.weightKg); await api.create(w); pendingGarminId = null; $("#importPreview").hidden = true; $("#importFile").value = ""; $("#stravaInput").value = ""; setView("mine"); }catch(err){
+    }; if(pendingGarminId) w.garminActivityId = pendingGarminId; const rp = validate_plausibility(w.sport,w.durationMin,w.distanceKm); if(rp){ $("#importMsg").innerHTML = `<div class="msg err" role="alert">${esc(rp)}</div>`; return; } try{
+      lsSet("cw_weight", w.weightKg); await api.create(w); pendingGarminId = null; $("#importPreview").hidden = true; $("#importFile").value = ""; setView("mine"); }catch(err){
       $("#importMsg").innerHTML = `<div class="msg err" role="alert">${esc(err.message)}</div>`; }
   }; }
