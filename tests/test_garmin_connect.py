@@ -104,10 +104,12 @@ class RealismTests(unittest.TestCase):
         return self.lf.validate({"sport": sport, "date": "2020-01-01", "durationMin": dur, "distanceKm": dist})
 
     def test_ten_km_in_ten_min_rejected_everywhere(self):
-        for sport in ("laufen", "gehen", "wandern", "radfahren", "schwimmen"):
+        for sport in ("laufen", "gehen", "wandern", "schwimmen"):
             with self.assertRaises(self.lf.ApiError) as c:
                 self._v(sport, 10, 10)
             self.assertEqual(c.exception.status, 400)
+        with self.assertRaises(self.lf.ApiError):     # Radfahren: Grenze liegt bei 60 km/h
+            self._v("radfahren", 10, 12)
 
     def test_plausible_values_pass(self):
         self._v("laufen", 50, 10)
