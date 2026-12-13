@@ -1419,8 +1419,12 @@ def handler(event, _context):
         if route == "PUT /workouts/{id}":
             old = get_own(uid, event["pathParameters"]["id"])
             w = derive(validate({**json.loads(json.dumps(old, default=_json)), **parse_body(event)}))
+            # Öffentlich nur mit Nickname (wie beim Erstellen); der Anzeigename ist dann der Nickname, sonst die anonyme ID
+            nick = get_nickname(uid)
+            if w["visibility"] == "public" and not nick:
+                raise ApiError(400, "Für öffentliche Trainings muss im Profil ein Nickname gesetzt sein.")
             w.update(workoutId=old["workoutId"], createdAt=old["createdAt"], userId=uid,
-                     displayName=display_name(claims))
+                     displayName=nick if w["visibility"] == "public" else display_name(claims))
             table.put_item(Item=to_item(w))
             safe_prune(uid)
             return respond(200, clean(w, OWN_FIELDS))
