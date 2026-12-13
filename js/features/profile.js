@@ -14,6 +14,15 @@ async function renderProfile(note=""){
         <div id="pfMsg">${note?`<div class="msg ok" role="status">${esc(note)}</div>`:""}</div>
         <div class="actions"><button class="btn">Speichern</button>${p.nickname?'<button type="button" class="btn ghost" id="pfClear">Nickname entfernen</button>':""}</div>
       </form>
+    </div>
+    <div class="panel" style="max-width:560px;margin-top:16px">
+      <h2>Konto löschen</h2>
+      <p class="muted small">Löscht dein Konto endgültig: alle Trainings, dein Profil, den Nickname und eine verbundene Garmin-Verbindung. Das lässt sich nicht rückgängig machen.</p>
+      <form id="delForm" autocomplete="off">
+        ${DEMO ? "" : '<label>Passwort zur Bestätigung<input type="password" name="pw" autocomplete="current-password" required></label>'}
+        <div id="delMsg"></div>
+        <div class="actions"><button class="btn danger" id="delBtn">Konto endgültig löschen</button></div>
+      </form>
     </div>`; const f = $("#pf"), msg = (t,k="err") => { $("#pfMsg").innerHTML = t ? `<div class="msg ${k}" role="${k==="err"?"alert":"status"}">${esc(t)}</div>` : ""; };
     const preview = () => {
       const n = f.elements.nickname.value.trim(); $("#pfPv").innerHTML = !n ? `In der Community erscheinst du als ${nameTag(fallback, equip.badge, equip.avatar, true, mainSport)}.`
@@ -25,5 +34,14 @@ async function renderProfile(note=""){
     }; $("#pfClear")?.addEventListener("click", async () => {
       if(!confirm("Nickname entfernen? In der Community erscheint dann wieder dein E-Mail-Name.")) return;
       try{ await api.saveProfile({nickname:""}); renderProfile("Nickname entfernt."); }catch(e){ msg(e.message); }
-    }); }catch(e){ fail(e); }
+    });
+    $("#delForm").onsubmit = async ev => {
+      ev.preventDefault(); const dm = t => { $("#delMsg").innerHTML = t ? `<div class="msg err" role="alert">${esc(t)}</div>` : ""; }; dm("");
+      if(!confirm("Konto wirklich endgültig löschen? Alle deine Trainings und Daten gehen verloren.")) return;
+      const b = $("#delBtn"); b.disabled = true;
+      try{ await api.deleteAccount(DEMO ? undefined : ev.target.elements.pw.value);
+        api.logout(); myNick = null; equip.badge = equip.avatar = null; ownIds = null; mainSport = "laufen"; renderAuth(); }
+      catch(e){ dm(e.message); b.disabled = false; }
+    };
+  }catch(e){ fail(e); }
 }
