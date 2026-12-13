@@ -13,8 +13,6 @@ Browser (GitHub Pages, HTTPS)
    └─────────────────────────────────►│ API Gateway ├─►│ Lambda ├─►│ DynamoDB                  │
       /feed (ohne Login)              └─────────────┘  └───┬────┘  │  cloudwalker-workouts     │
                                                            │       │   (Index: nur public)     │
-                                                           │       │  cloudwalker-users        │
-                                                           │       │  cloudwalker-nicknames    │
                                           Secrets Manager ◄┤       └───────────────────────────┘
                                           (Garmin-Tokens)  └──► Garmin Connect (extern)
 ```
@@ -25,13 +23,20 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 
 | Tabelle | Schlüssel | Inhalt |
 |---|---|---|
-| `cloudwalker-workouts` | `userId` (Partition) + `workoutId` (Sort) | Trainings. GSI `feed-index` (`feedPk` + `createdAt`) enthält nur öffentliche Trainings. |
-| `cloudwalker-users` | `userId` | Profil pro Cognito-User: Nickname, Abzeichen, Profilbild |
-| `cloudwalker-nicknames` | `nickname` (kleingeschrieben) | Reservierung mit `ownerId`, damit jeder Nickname nur einmal vergeben wird. Profil und Reservierung werden in einer Transaktion geschrieben. |
+| `cloudwalker-workouts` | `userId` (Partition) + `workoutId` (Sort) | Alle Daten in einer Tabelle. GSI `feed-index` (`feedPk` + `createdAt`) enthält nur öffentliche Trainings. |
+
+Drei Arten von Einträgen liegen in derselben Tabelle:
+
+| Eintrag | Schlüssel | Inhalt |
+|---|---|---|
+| Training | `userId` + `workoutId` (Zeitstempel und Zufallsteil) | Sport, Datum, Dauer, Distanz, abgeleitete Werte, `visibility`, bei öffentlichen `feedPk` |
+| Profil | `userId` + `#profile` | Nickname, Abzeichen, Profilbild |
+| Nickname-Reservierung | `NICK#<nickname klein>` + `#nick` | `ownerId`, damit jeder Nickname nur einmal vergeben wird. Profil und Reservierung werden in einer Transaktion geschrieben. |
 
 ## Funktionen
 
-- Registrierung und Login mit E-Mail-Bestätigung (Cognito)
+- Registrierung und Login mit E-Mail-Bestätigung (Cognito), «Passwort vergessen» mit Code per E-Mail
+- Konto löschen (unter Profil, mit Passwort): entfernt alle eigenen Daten und den Cognito-Benutzer
 - Trainings erfassen, ändern und löschen, acht Sportarten
 - Serverseitig berechnet: Tempo, km/h, Kalorien, Statistiken, Serie, Bestleistungen
 - Community-Feed mit Filtern, Suche, Sortierung und «Mehr laden» (Seitenweise)
@@ -52,7 +57,7 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | `js/core/`, `js/api/`, `js/ui/`, `js/features/` | Hilfsfunktionen, Cloud- und Demo-Backend, Himmel und Navigation, Ansichten |
 | `assets/images/` | Logo und Favicon |
 | `lambda_function.py` | Die gesamte Backend-Logik (Lambda `cloudwalker-api`) |
-| `template.yaml` | CloudFormation: 3 DynamoDB-Tabellen, Cognito, Lambda, HTTP API mit 14 Routen |
+| `template.yaml` | CloudFormation: DynamoDB-Tabelle, Cognito, Lambda, HTTP API mit 15 Routen |
 | `requirements.txt` | Python-Abhängigkeiten der Lambda |
 | `deploy_garmin.sh` | Baut das Paket, sichert den laufenden Stand, deployt und prüft |
 | `tests/` | Unit-Tests des Backends |
@@ -64,7 +69,7 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | Erfassen | Formular im Browser → `POST /workouts` |
 | Verarbeiten | Lambda: Validierung, Tempo (min/km), km/h, Kalorien (MET × Gewicht × Stunden), Statistik, Serie, Bestleistungen |
 | Privat / öffentlich | Feld `visibility`. Nur öffentliche Einträge bekommen das Attribut `feedPk` (`PUBLIC#JJJJ-WW`, eine Partition pro Kalenderwoche) und landen im Index `feed-index` (Sparse Index). Private Trainings sind per Design nie im Feed. |
-| Datenschutz | Öffentliche Trainings brauchen einen Nickname (im Profil gesetzt). Der Feed zeigt den Nickname, nie E-Mail, User-ID oder Gewicht. Jede Route ausser `/feed` verlangt ein gültiges Cognito-Token; die Lambda liest und schreibt nur Einträge der eigenen User-ID. |
+| Datenschutz | Öffentliche Trainings brauchen einen Nickname (im Profil gesetzt); ohne Nickname erscheint nur eine anonyme Kennung, nie die E-Mail. Der Feed zeigt den Nickname, nie E-Mail, User-ID oder Gewicht. «Konto löschen» entfernt alle Daten der Person (`DELETE /account`). Jede Route ausser `/feed` verlangt ein gültiges Cognito-Token; die Lambda liest und schreibt nur Einträge der eigenen User-ID. |
 | Galaxie und Profil | Die Lambda berechnet die Galaxie-km und speichert Abzeichen und Profilbild nur, wenn der Planet erreicht ist. Der Browser zeigt sie an. |
 | Dateiimport | GPX, TCX, FIT und ZIP werden im Browser gelesen. Gespeichert wird über das normale `POST /workouts`. |
 | Garmin | Die Lambda meldet sich mit den Daten der Person bei Garmin an, speichert nur die Tokens pro Person in Secrets Manager, holt damit Aktivitäten und liefert eine Vorschau. Gespeichert wird erst nach Bestätigung. |
@@ -83,6 +88,7 @@ Das Frontend ist Vanilla JavaScript ohne Framework und ohne Build-Schritt. Das B
 | `POST` | `/garmin/connect` (E-Mail und Passwort von Garmin) | JWT + Freigabe |
 | `POST` | `/garmin/import/{activityId}` (nur Vorschau) | JWT + Freigabe |
 | `DELETE` | `/garmin/disconnect` | JWT + Freigabe |
+| `DELETE` | `/account` (Trainings, Profil, Nickname, Garmin-Secret löschen) | JWT |
 
 ## Lokal ausprobieren (ohne AWS)
 
@@ -152,7 +158,7 @@ Die Tests ersetzen `fitparse` und andere Abhängigkeiten mit `unittest.mock`. F�
 - Das Frontend läuft über HTTPS (GitHub Pages). S3 wird nur für das Lambda-ZIP verwendet.
 - Die Lambda hat 29 s Timeout, weil API Gateway Integrationen nach 30 s abbricht.
 - Der Feed liest die letzten 12 Kalenderwochen (plus ältere Einträge der ersten Version mit `feedPk = PUBLIC`). Ältere öffentliche Trainings erscheinen nicht mehr im Feed.
-- Realismus-Filter (Backend und Formular): Es zählt die Durchschnittsgeschwindigkeit aus Distanz und Dauer. Erlaubt sind laufen 3–22 km/h, gehen 1,5–8,5, wandern 1–8, radfahren 5–50, schwimmen 0,5–6, andere Sportarten mit Distanz 0,5–45 km/h. Zum Beispiel werden 10 km in 10 Minuten (60 km/h) bei jeder Sportart abgelehnt.
+- Plausibilitätsprüfung (Backend und Formular, dieselben Grenzen): Es zählt die Durchschnittsgeschwindigkeit aus Distanz und Dauer. Erlaubt sind laufen 3–24 km/h (max. 250 km), radfahren 5–60 (500 km), schwimmen 0,5–6 (30 km), wandern und gehen 1–9 (80 km); Krafttraining und Yoga haben keine Distanz, «Sonstiges» ist frei. 10 km in 10 Minuten (60 km/h) wird bei Laufen, Gehen, Wandern und Schwimmen abgelehnt.
 - `GET /workouts` liefert höchstens 500 Einträge, `GET /stats` liest nur die erste Seite einer Abfrage. Eine Paginierung fehlt.
 - Jede Person verbindet ihr eigenes Garmin-Konto; das Garmin-Passwort läuft dabei einmal durch die Lambda (wird weder gespeichert noch geloggt).
 - `garminconnect` ist eine inoffizielle Bibliothek. Garmin kann Anmeldungen von AWS-Adressen blockieren; der Import per FIT/ZIP-Datei funktioniert unabhängig davon.
