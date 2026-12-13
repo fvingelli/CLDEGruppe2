@@ -1,8 +1,7 @@
-
 /* ==========================================================================
    Component: Auth / Login
    ========================================================================== */
- 
+
 /* ==========================================================================
    Container: zentriert, max-width für Formular
    ========================================================================== */
@@ -10,22 +9,34 @@
   max-width: 420px;
   margin: 10px auto 30px;
 }
- 
+
 /* ==========================================================================
    Logo: responsiv, zentriert, Abstand zum Formular
    ========================================================================== */
 .logo-full {
-  display: block;
-  width: 190px;
-  max-width: 60%;
-  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   margin: 0 auto 18px;
+  text-align: center;
 }
- 
-/* Dark Mode: Der Schriftzug im Logo ist dunkel. Eine helle Fläche dahinter hält ihn lesbar. */
-:root[data-theme="dark"] .logo-full {
-  box-sizing: border-box;
-  background: #f4f7fb;
-  border-radius: 18px;
-  padding: 12px 12px 8px;
+.logo-full img {
+  display: block;
+  width: 170px;
+  max-width: 55%;
+  height: auto;
+}
+/* Schriftzug als echter Text, damit er in Hell und Dunkel lesbar bleibt */
+.logo-name {
+  margin-top: 10px;
+  font: italic 700 22px var(--body);
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.logo-claim {
+  margin-top: 4px;
+  font: italic 400 12px var(--body);
+  letter-spacing: .3em;
+  color: var(--text-muted);
 }
