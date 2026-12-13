@@ -19,6 +19,7 @@ const demoSeed = () => {
       if(!NICK_RE.test(n)) throw new Error(NICK_HINT); if(demoSeed().some(x=>x.displayName.toLowerCase()===n.toLowerCase())) throw new Error("Dieser Nickname ist schon vergeben"); }
     lsSet("cw_demo_profile",{nickname:n||null}); return demo.profile(); },
   user(){ return lsGet("cw_demo_user", null); },
+  async deleteAccount(){ ["cw_demo_user","cw_demo_items","cw_demo_profile","cw_garmin_connected"].forEach(k=>localStorage.removeItem(k)); },
   async list(){ return lsGet("cw_demo_items", []).sort((a,b)=>(b.date+b.workoutId).localeCompare(a.date+a.workoutId)); },
   async create(w){
     const item = derive({...w, workoutId:Date.now()+"-"+Math.random().toString(36).slice(2,8), createdAt:new Date().toISOString(), displayName:(demo.user()||"du").split("@")[0]});

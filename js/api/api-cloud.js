@@ -182,4 +182,17 @@ const cloud = {
   garminDisconnect() {
     return call("DELETE", "/garmin/disconnect");
   },
+  // Konto löschen: 1) Passwort prüfen (frischer Access-Token), 2) Daten im Backend löschen, 3) Cognito-Benutzer löschen
+  async deleteAccount(password) {
+    const email = store.session?.email;
+    if (!email) throw new Error("Nicht angemeldet");
+    const auth = await cognito("InitiateAuth", {
+      AuthFlow: "USER_PASSWORD_AUTH",
+      ClientId: CFG.userPoolClientId,
+      AuthParameters: { USERNAME: email, PASSWORD: password },
+    });
+    await call("DELETE", "/account");
+    await cognito("DeleteUser", { AccessToken: auth.AuthenticationResult.AccessToken });
+    store.session = null;
+  },
 };
