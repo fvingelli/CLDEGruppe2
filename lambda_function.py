@@ -723,27 +723,6 @@ def number(data, key, lo, hi, default=None):
     return v
 
 
-# Realismus-Grenzen pro Sportart: (min km/h, max km/h) als Durchschnitt über das ganze Training.
-# Bewusst streng: 10 km in 10 Minuten (60 km/h) wird bei jeder Sportart abgelehnt.
-REALISM_KMH = {"laufen": (3, 22), "gehen": (1.5, 8.5), "wandern": (1, 8), "radfahren": (5, 50), "schwimmen": (0.5, 6)}
-REALISM_OTHER = (0.5, 45)      # Sportarten mit Distanz, die oben nicht aufgeführt sind
-
-
-def realism_problem(sport, duration_min, distance_km):
-    """Gibt eine deutsche Fehlermeldung zurück, wenn Dauer/Distanz nicht plausibel sind, sonst None."""
-    if distance_km <= 0 or duration_min <= 0:
-        return None
-    lo, hi = REALISM_KMH.get(sport, REALISM_OTHER)
-    kmh = distance_km / (duration_min / 60)
-    if kmh > hi:
-        return (f"Unrealistisch: {distance_km:g} km in {duration_min:g} min ergibt {kmh:.1f} km/h. "
-                f"Maximal möglich bei {sport}: {hi:g} km/h. Bitte Dauer und Distanz prüfen.")
-    if kmh < lo:
-        return (f"Unrealistisch langsam: {distance_km:g} km in {duration_min:g} min ergibt {kmh:.1f} km/h. "
-                f"Minimum bei {sport}: {lo:g} km/h. Bitte Dauer und Distanz prüfen.")
-    return None
-
-
 def validate(data):
     sport = data.get("sport")
     if sport not in MET:
@@ -1298,7 +1277,6 @@ def handler(event, _context):
             start_idx = 0
             if next_token:
                 try:
-                    import base64, json
                     cursor = json.loads(base64.urlsafe_b64decode(next_token + "==").decode())
                     start_idx = int(cursor.get("idx", 0))
                 except Exception:
@@ -1335,7 +1313,6 @@ def handler(event, _context):
             # NextToken generieren wenn mehr Items existieren
             next_token_out = None
             if end_idx < len(all_items):
-                import base64, json
                 cursor = {"idx": end_idx}
                 next_token_out = base64.urlsafe_b64encode(json.dumps(cursor).encode()).decode().rstrip("=")
 
