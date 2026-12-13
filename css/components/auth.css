@@ -1,7 +1,8 @@
+
 /* ==========================================================================
    Component: Auth / Login
    ========================================================================== */
-
+ 
 /* ==========================================================================
    Container: zentriert, max-width für Formular
    ========================================================================== */
@@ -9,7 +10,7 @@
   max-width: 420px;
   margin: 10px auto 30px;
 }
-
+ 
 /* ==========================================================================
    Logo: responsiv, zentriert, Abstand zum Formular
    ========================================================================== */
@@ -19,4 +20,12 @@
   max-width: 60%;
   height: auto;
   margin: 0 auto 18px;
+}
+ 
+/* Dark Mode: Der Schriftzug im Logo ist dunkel. Eine helle Fläche dahinter hält ihn lesbar. */
+:root[data-theme="dark"] .logo-full {
+  box-sizing: border-box;
+  background: #f4f7fb;
+  border-radius: 18px;
+  padding: 12px 12px 8px;
 }
