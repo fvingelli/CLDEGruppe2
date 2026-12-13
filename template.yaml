@@ -236,6 +236,15 @@ Resources:
       AuthorizerId: !Ref Authorizer
       Target: !Sub integrations/${Integration}
 
+  RouteAccountDelete:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: DELETE /account
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Authorizer
+      Target: !Sub integrations/${Integration}
+
   RouteFeed:
     Type: AWS::ApiGatewayV2::Route
     Properties:

@@ -1259,6 +1259,34 @@ def get_own(uid, wid):
     return res["Item"]
 
 
+def delete_account_data(uid):
+    """Löscht alle Daten einer Person: Trainings, Profil, Nickname-Reservierung und Garmin-Token.
+    Der Cognito-Benutzer selbst wird danach vom Frontend mit dem eigenen Access-Token gelöscht (DeleteUser)."""
+    nick = get_nickname(uid)
+    items, kwargs = [], {"KeyConditionExpression": Key("userId").eq(uid), "ConsistentRead": True}
+    while True:
+        res = table.query(**kwargs)
+        items += res["Items"]
+        if "LastEvaluatedKey" not in res:
+            break
+        kwargs["ExclusiveStartKey"] = res["LastEvaluatedKey"]
+    with table.batch_writer() as bw:
+        for it in items:
+            bw.delete_item(Key={"userId": it["userId"], "workoutId": it["workoutId"]})
+    if nick:   # Nickname wieder freigeben, aber nur, wenn die Reservierung wirklich dieser Person gehört
+        try:
+            table.delete_item(Key={"userId": nick_key(nick), "workoutId": NICK_SK},
+                              ConditionExpression="ownerId = :me", ExpressionAttributeValues={":me": uid})
+        except Exception as e:
+            print("WARN nickname release", repr(e))
+    try:
+        secrets_client.delete_secret(SecretId=f"{GARMIN_SECRET_NAME}/{uid}", ForceDeleteWithoutRecovery=True)
+    except secrets_client.exceptions.ResourceNotFoundException:
+        pass
+    _garmin_for(None)   # Caches leeren
+    return len(items)
+
+
 def handler(event, _context):
     try:
         route = event["routeKey"]
@@ -1587,6 +1615,13 @@ def handler(event, _context):
             except Exception as e:
                 print(f"Fehler beim Trennen der Garmin-Verbindung: {e}")
                 raise ApiError(500, "Fehler beim Trennen der Garmin-Verbindung.")
+
+        # DELETE /account - Konto löschen: alle eigenen Daten entfernen (Recht auf Löschung)
+        if route == "DELETE /account":
+            if not uid:
+                raise ApiError(401, "Nicht angemeldet")
+            n = delete_account_data(uid)
+            return respond(200, {"message": "Alle Daten gelöscht.", "deletedItems": n})
 
         raise ApiError(404, "Route unbekannt")
 
