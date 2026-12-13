@@ -59,22 +59,38 @@ const fail = e => { app.innerHTML = `<div class="msg err" role="alert">${esc(e.m
         <span class="logo-claim">Train in the cloud</span>
       </div>
       <div class="tabs" role="group" aria-label="Anmeldung oder Registrierung">
-        <button type="button" data-m="login" aria-pressed="${mode==="login"}">Anmelden</button>
-        <button type="button" data-m="register" aria-pressed="${mode!=="login"}">Registrieren</button>
+        <button type="button" data-m="login" aria-pressed="${mode==="login"||mode==="forgot"||mode==="reset"}">Anmelden</button>
+        <button type="button" data-m="register" aria-pressed="${mode==="register"||mode==="confirm"}">Registrieren</button>
       </div>
       ${note?`<div class="msg ${kind}" role="${kind==="err"?"alert":"status"}">${esc(note)}</div><br>`:""}
       <form id="authForm">
-        ${mode==="confirm" ? `
+        ${mode==="forgot" ? `
+          <p class="muted">Gib deine E-Mail ein. Wir schicken dir einen Code zum Zurücksetzen des Passworts.</p>
+          <label>E-Mail<input name="email" type="email" autocomplete="email" value="${esc(pendingEmail)}" required></label>
+          <button class="btn">Code senden</button>
+          <p class="muted" style="margin:12px 0 0;font-size:14px"><a href="#" id="toLogin">Zurück zur Anmeldung</a></p>` : mode==="reset" ? `
+          <p class="muted">Wir haben einen Code an <b>${esc(pendingEmail)}</b> geschickt.</p>
+          <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+          <label>Neues Passwort<input name="pw" type="password" minlength="8" autocomplete="new-password" required></label>
+          <p class="muted" style="margin:0;font-size:14px">Mindestens 8 Zeichen mit Gross-, Kleinbuchstaben und Zahl.</p>
+          <button class="btn">Passwort ändern</button>
+          <p class="muted" style="margin:12px 0 0;font-size:14px"><a href="#" id="toLogin">Zurück zur Anmeldung</a></p>` : mode==="confirm" ? `
           <p class="muted">Wir haben einen Code an <b>${esc(pendingEmail)}</b> geschickt.</p>
           <label>Bestätigungscode<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
           <button class="btn">E-Mail bestätigen</button>` : `
           <label>E-Mail<input name="email" type="email" autocomplete="email" required></label>
           <label>Passwort<input name="pw" type="password" minlength="${mode==="register"?8:1}" autocomplete="${mode==="login"?"current-password":"new-password"}" required></label>
           ${mode==="register"?'<p class="muted" style="margin:0;font-size:14px">Mindestens 8 Zeichen mit Gross-, Kleinbuchstaben und Zahl.</p>':""}
-          <button class="btn">${mode==="login"?"Anmelden":"Konto erstellen"}</button>`}
+          <button class="btn">${mode==="login"?"Anmelden":"Konto erstellen"}</button>
+          ${mode==="login"?'<p class="muted" style="margin:12px 0 0;font-size:14px"><a href="#" id="toForgot">Passwort vergessen?</a></p>':""}`}
       </form>
-    </div>`; app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { mode=b.dataset.m; draw(); }); $("#authForm").onsubmit = async ev => {
+    </div>`; app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { mode=b.dataset.m; draw(); });
+    $("#toForgot")?.addEventListener("click", ev => { ev.preventDefault(); pendingEmail = ($("#authForm [name=email]").value || "").trim().toLowerCase(); mode="forgot"; draw(); });
+    $("#toLogin")?.addEventListener("click", ev => { ev.preventDefault(); mode="login"; draw(); });
+    $("#authForm").onsubmit = async ev => {
       ev.preventDefault(); const f = new FormData(ev.target); try{
+        if(mode==="forgot"){ pendingEmail = f.get("email").trim().toLowerCase(); await api.forgotPassword(pendingEmail); mode="reset"; draw("Code gesendet. Prüfe dein E-Mail-Postfach.","ok"); return; }
+        if(mode==="reset"){ await api.resetPassword(pendingEmail, f.get("code").trim(), f.get("pw")); mode="login"; draw("Passwort geändert. Du kannst dich jetzt anmelden.","ok"); return; }
         if(mode==="confirm"){ await api.confirm(pendingEmail, f.get("code").trim()); mode="login"; draw("E-Mail bestätigt. Du kannst dich jetzt anmelden.","ok"); return; }
         const email = f.get("email").trim().toLowerCase(); if(mode==="register"){
           const r = await api.register(email, f.get("pw")); if(r==="confirm"){ pendingEmail=email; mode="confirm"; draw(); return; }
