@@ -53,7 +53,11 @@ const fail = e => { app.innerHTML = `<div class="msg err" role="alert">${esc(e.m
   let mode = "login", pendingEmail = ""; const draw = (note="", kind="") => {
     app.innerHTML = `
     <div class="panel auth">
-      <img class="logo-full" src="assets/images/logo.png" alt="Cloudwalker – Train in the cloud">
+      <div class="logo-full" role="img" aria-label="Cloudwalker – Train in the cloud">
+        <img src="assets/images/logo-mark.png" alt="">
+        <span class="logo-name">Cloudwalker</span>
+        <span class="logo-claim">Train in the cloud</span>
+      </div>
       <div class="tabs" role="group" aria-label="Anmeldung oder Registrierung">
         <button type="button" data-m="login" aria-pressed="${mode==="login"}">Anmelden</button>
         <button type="button" data-m="register" aria-pressed="${mode!=="login"}">Registrieren</button>
