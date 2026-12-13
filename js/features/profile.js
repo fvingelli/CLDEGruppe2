@@ -2,14 +2,14 @@
 async function renderProfile(note=""){
   busy(); try{
     const p = await api.profile(); myNick = p.nickname || null; showWho(); try{ syncEquip(await api.list()); }catch{}
-    const fallback = (p.email||"").split("@")[0];
+    const fallback = p.publicName || (p.email||"").split("@")[0];   // Name ohne Nickname: kommt vom Backend (anonyme ID), nicht aus der E-Mail
     app.innerHTML = `
     <div class="panel" style="max-width:560px">
       <h2>Profil</h2><br>
       <form id="pf">
         <label>E-Mail<input type="email" value="${esc(p.email)}" disabled></label>
         <label>Nickname<input name="nickname" value="${esc(p.nickname||"")}" minlength="3" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="z. B. Seeläufer"></label>
-        <p class="muted small" style="margin:-6px 0 0">So erscheinst du in der Community, auch bei bereits geposteten Trainings. 3 bis 20 Zeichen: Buchstaben, Zahlen, _ . - Ohne Nickname wird der Teil deiner E-Mail vor dem @ angezeigt. Abzeichen und Profilbild rüstest du in der Übersicht unter Erfolge aus.</p>
+        <p class="muted small" style="margin:-6px 0 0">So erscheinst du in der Community, auch bei bereits geposteten Trainings. 3 bis 20 Zeichen: Buchstaben, Zahlen, _ . - Ohne Nickname erscheinst du mit einer anonymen Kennung, deine E-Mail bleibt privat. Abzeichen und Profilbild rüstest du in der Übersicht unter Erfolge aus.</p>
         <div class="preview" id="pfPv" aria-live="polite"></div>
         <div id="pfMsg">${note?`<div class="msg ok" role="status">${esc(note)}</div>`:""}</div>
         <div class="actions"><button class="btn">Speichern</button>${p.nickname?'<button type="button" class="btn ghost" id="pfClear">Nickname entfernen</button>':""}</div>
@@ -32,7 +32,7 @@ async function renderProfile(note=""){
       try{ await api.saveProfile({nickname:n}); renderProfile(n ? "Gespeichert." : "Nickname entfernt."); }
       catch(e){ msg(e.message); }
     }; $("#pfClear")?.addEventListener("click", async () => {
-      if(!confirm("Nickname entfernen? In der Community erscheint dann wieder dein E-Mail-Name.")) return;
+      if(!confirm("Nickname entfernen? In der Community erscheinst du dann wieder mit deiner anonymen Kennung.")) return;
       try{ await api.saveProfile({nickname:""}); renderProfile("Nickname entfernt."); }catch(e){ msg(e.message); }
     });
     $("#delForm").onsubmit = async ev => {
