@@ -41,6 +41,9 @@ function cognitoMessage(j) {
     InvalidPasswordException:
       "Das Passwort ist zu schwach: mindestens 8 Zeichen mit Gross-, Kleinbuchstaben und Zahl.",
     InvalidParameterException: "Eingabe ungültig. Prüfe E-Mail und Passwort.",
+    UserNotFoundException: "Für diese E-Mail gibt es kein Konto.",
+    LimitExceededException: "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut.",
+    TooManyRequestsException: "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut.",
   };
   return map[j.__type?.split("#").pop()] || j.message || "Unbekannter Fehler";
 }
@@ -124,6 +127,18 @@ const cloud = {
       ClientId: CFG.userPoolClientId,
       Username: email,
       ConfirmationCode: code,
+    });
+  },
+  // Passwort vergessen: Cognito schickt einen Code per E-Mail, danach wird das neue Passwort gesetzt
+  async forgotPassword(email) {
+    await cognito("ForgotPassword", { ClientId: CFG.userPoolClientId, Username: email });
+  },
+  async resetPassword(email, code, pw) {
+    await cognito("ConfirmForgotPassword", {
+      ClientId: CFG.userPoolClientId,
+      Username: email,
+      ConfirmationCode: code,
+      Password: pw,
     });
   },
   logout() {

@@ -11,6 +11,8 @@ const demoSeed = () => {
   async login(email){ lsSet("cw_demo_user", email); },
   async register(email){ lsSet("cw_demo_user", email); return "done"; },
   async confirm(){},
+  async forgotPassword(){},
+  async resetPassword(){},
   logout(){ localStorage.removeItem("cw_demo_user"); },
   async profile(){
     const em = demo.user() || "", nick = lsGet("cw_demo_profile",{}).nickname || null; return {email:em, nickname:nick, publicName:nick || em.split("@")[0]}; },
